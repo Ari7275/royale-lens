@@ -6,6 +6,7 @@ import type {
   PersonalAnalytics,
   PlayerFile,
 } from "../types/storage.js";
+import type { ApiCardRef } from "../types/api.js";
 import { averageElixir, cardLabel, inferArchetype, normalizeDeckCards } from "../utils/deck.js";
 import { readJsonFile, writeJsonFile, writeTextFile } from "../utils/json-store.js";
 import { DATA_FILES } from "../utils/paths.js";
@@ -15,15 +16,20 @@ function pct(rate: number | null): string {
   return `${(rate * 100).toFixed(1)}%`;
 }
 
-function listCards(cards: Array<{ name?: string; level?: number; evolutionLevel?: number }> | undefined): string {
+function ownershipLabel(card: ApiCardRef): string | null {
+  if (card.evolutionLevel === 1) return "Evo";
+  if (card.evolutionLevel === 2) return "Hero";
+  if (card.evolutionLevel === 3) return "Evo+Hero";
+  return null;
+}
+
+function listCards(cards: ApiCardRef[] | undefined, ownershipSuffix = ""): string {
   if (!cards?.length) return "_None available_";
   return cards
     .map((card) => {
       const parts = [cardLabel(card)];
-      if (typeof card.level === "number") parts.push(`lv${card.level}`);
-      if (card.evolutionLevel === 1) parts.push("Evo");
-      if (card.evolutionLevel === 2) parts.push("Hero");
-      if (card.evolutionLevel === 3) parts.push("Evo+Hero");
+      const ownership = ownershipLabel(card);
+      if (ownership) parts.push(`${ownership}${ownershipSuffix}`);
       return `- ${parts.join(" · ")}`;
     })
     .join("\n");
@@ -119,20 +125,22 @@ export async function buildCoachContext(): Promise<{
   lines.push(`- Global catalog cards available in data/cards.json: ${catalogCount || "not synced"}`);
   lines.push("");
   if (raw.cards?.length) {
-    const leveled = [...raw.cards]
-      .filter((card) => typeof card.level === "number")
-      .sort((a, b) => (b.level ?? 0) - (a.level ?? 0) || cardLabel(a).localeCompare(cardLabel(b)));
-    lines.push("Highest-level owned cards (top 20 by API level):");
-    for (const card of topN(leveled, 20)) {
-      const evo =
-        card.evolutionLevel === 1
-          ? " (Evo owned)"
-          : card.evolutionLevel === 2
-            ? " (Hero owned)"
-            : card.evolutionLevel === 3
-              ? " (Evo+Hero owned)"
-              : "";
-      lines.push(`- ${cardLabel(card)} · lv${card.level}${evo}`);
+    lines.push("Owned cards (alphabetical; levels intentionally ignored):");
+    lines.push(
+      listCards(
+        [...raw.cards].sort((a, b) => cardLabel(a).localeCompare(cardLabel(b))),
+        " owned",
+      ),
+    );
+    if (raw.supportCards?.length) {
+      lines.push("");
+      lines.push("Owned tower troops / support cards (alphabetical; levels intentionally ignored):");
+      lines.push(
+        listCards(
+          [...raw.supportCards].sort((a, b) => cardLabel(a).localeCompare(cardLabel(b))),
+          " owned",
+        ),
+      );
     }
   } else {
     lines.push("_No collection array present in player payload._");
