@@ -1,0 +1,76 @@
+import type { ClashRoyaleClient } from "../api/client.js";
+import { ClashRoyaleApiError } from "../api/client.js";
+import { fetchGlobalPlayerRankings, fetchPlayer } from "../api/endpoints.js";
+import { deriveMetaStats } from "../analytics/meta-stats.js";
+import type { AppConfig } from "../config.js";
+import type { MetaFile, SampledMetaPlayer } from "../types/storage.js";
+import { mapWithConcurrency } from "../utils/concurrency.js";
+import { writeJsonFile } from "../utils/json-store.js";
+import { DATA_FILES } from "../utils/paths.js";
+
+export async function syncMeta(client: ClashRoyaleClient, config: AppConfig): Promise<MetaFile> {
+  const sampleSize = config.META_PLAYER_SAMPLE_SIZE;
+  console.log(`Fetching global rankings (sample size ${sampleSize})...`);
+
+  const { source, rankings } = await fetchGlobalPlayerRankings(client, sampleSize);
+  console.log(
+    `Leaderboard source: ${source} (${rankings.items.length} entries)`,
+  );
+
+  const targets = rankings.items.slice(0, sampleSize);
+  const failedSamples: MetaFile["failedSamples"] = [];
+
+  console.log(
+    `Sampling ${targets.length} top players with concurrency ${config.META_CONCURRENCY}...`,
+  );
+
+  const sampled = await mapWithConcurrency(
+    targets,
+    config.META_CONCURRENCY,
+    async (entry): Promise<SampledMetaPlayer | null> => {
+      try {
+        const player = await fetchPlayer(client, entry.tag);
+        return {
+          tag: player.tag,
+          rank: entry.rank,
+          trophies: entry.trophies ?? player.trophies,
+          eloRating: entry.eloRating,
+          name: player.name ?? entry.name,
+          fetchedAt: new Date().toISOString(),
+          currentDeck: player.currentDeck,
+          currentDeckSupportCards: player.currentDeckSupportCards,
+          raw: player,
+        };
+      } catch (error) {
+        const message =
+          error instanceof ClashRoyaleApiError
+            ? error.message
+            : error instanceof Error
+              ? error.message
+              : String(error);
+        failedSamples.push({ tag: entry.tag, rank: entry.rank, error: message });
+        console.warn(`  Failed sample ${entry.tag}: ${message}`);
+        return null;
+      }
+    },
+  );
+
+  const sampledPlayers = sampled.filter((player): player is SampledMetaPlayer => player != null);
+  const derived = deriveMetaStats(sampledPlayers, sampleSize);
+
+  const file: MetaFile = {
+    updatedAt: new Date().toISOString(),
+    leaderboardSource: source,
+    leaderboard: rankings,
+    sampleSize,
+    sampledPlayers,
+    failedSamples,
+    derived,
+  };
+
+  await writeJsonFile(DATA_FILES.meta, file);
+  console.log(
+    `Saved meta sample (${sampledPlayers.length} profiles, ${derived.commonlyUsedCards.length} cards) → ${DATA_FILES.meta}`,
+  );
+  return file;
+}
