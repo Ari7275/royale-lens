@@ -1,10 +1,11 @@
 import { DailyGamesChart } from "@/components/charts/daily-games-chart";
 import { RollingWinRateChart } from "@/components/charts/rolling-winrate-chart";
 import { EmptyState } from "@/components/ui/empty-state";
-import { SectionHeader } from "@/components/ui/section-header";
-import { StatChip } from "@/components/ui/stat";
+import { Metric } from "@/components/ui/metric";
+import { PageHeader } from "@/components/ui/page-header";
+import { Section } from "@/components/ui/section";
 import { loadAnalytics } from "@/lib/data/load";
-import { formatPct } from "@/lib/utils";
+import { formatDateTime, formatPct } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
@@ -13,161 +14,112 @@ export default async function ProgressPage() {
 
   if (!analytics) {
     return (
-      <EmptyState
-        title="No progress data"
-        description="Sync battles to chart performance over your local history."
-      />
+      <div className="space-y-6">
+        <PageHeader title="Progress" description="Trends across your stored battle history." />
+        <EmptyState
+          title="No progress data"
+          description="Sync battles to unlock rolling form, activity, and deck changes over time."
+        />
+      </div>
     );
   }
 
-  const recent = analytics.recentPerformance.winRate;
-  const overall = analytics.winRate;
+  const recent = analytics.recentPerformance;
+  const overall = analytics.longTermPerformance;
   const delta =
-    recent != null && overall != null ? Number(((recent - overall) * 100).toFixed(1)) : null;
+    recent.winRate != null && overall.winRate != null ? recent.winRate - overall.winRate : null;
+  const switches = analytics.deckUsageOverTime.filter((entry) => entry.changedFromPrevious).slice(-12).reverse();
 
   return (
-    <div className="space-y-8">
-      <SectionHeader
-        eyebrow="Trends"
+    <div className="space-y-6">
+      <PageHeader
         title="Progress"
-        description="Charts built only from locally stored battles. Unavailable metrics are called out explicitly."
+        description={`Coverage ${analytics.coverage.period} · ${analytics.totalRecordedGames} stored battles.`}
       />
 
-      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <StatChip label="Overall WR" value={formatPct(overall)} />
-        <StatChip
+      <section className="surface grid gap-6 p-5 sm:grid-cols-3 sm:p-6">
+        <Metric
           label="Recent WR"
-          value={formatPct(recent)}
-          tone={(recent ?? 0) >= (overall ?? 0) ? "win" : "loss"}
+          value={formatPct(recent.winRate)}
+          hint={`Last ${recent.windowSize} games`}
+          tone={delta == null ? "default" : delta >= 0 ? "win" : "loss"}
+          size="lg"
         />
-        <StatChip
-          label="Recent vs overall"
-          value={delta == null ? "—" : `${delta > 0 ? "+" : ""}${delta} pts`}
+        <Metric
+          label="Overall WR"
+          value={formatPct(overall.winRate)}
+          hint="All stored games"
+        />
+        <Metric
+          label="Recent delta"
+          value={
+            delta == null
+              ? "—"
+              : `${delta >= 0 ? "+" : ""}${(delta * 100).toFixed(1)} pts`
+          }
+          hint="Recent window vs overall"
           tone={delta == null ? "default" : delta >= 0 ? "win" : "loss"}
         />
-        <StatChip
-          label="Avg elixir leaked"
-          value={analytics.elixirLeaked.averageOverall?.toFixed(1) ?? "—"}
-        />
       </section>
 
-      <section className="grid gap-4 lg:grid-cols-2">
-        <div className="surface p-5">
-          <SectionHeader
-            title="Rolling win rate"
-            description="10-battle rolling window."
-          />
-          <RollingWinRateChart data={analytics.rollingWinRate} />
-        </div>
-        <div className="surface p-5">
-          <SectionHeader title="Wins & losses by day" description="Local daily activity." />
-          <DailyGamesChart data={analytics.dailySeries} />
-        </div>
-      </section>
+      <Section
+        title="Rolling win rate"
+        description="A single trend line — 10-battle window over stored history."
+      >
+        <RollingWinRateChart data={analytics.rollingWinRate} />
+      </Section>
 
-      <section className="grid gap-4 lg:grid-cols-2">
-        <div className="surface p-5">
-          <SectionHeader
-            title="Elixir leaked"
-            description={analytics.elixirLeaked.note}
-          />
-          <div className="mt-4 grid grid-cols-3 gap-3">
-            <MiniStat label="Overall" value={analytics.elixirLeaked.averageOverall} />
-            <MiniStat label="On wins" value={analytics.elixirLeaked.averageOnWins} tone="win" />
-            <MiniStat label="On losses" value={analytics.elixirLeaked.averageOnLosses} tone="loss" />
+      <Section title="Games over time" description="Daily activity from stored battles.">
+        <DailyGamesChart data={analytics.dailySeries} />
+      </Section>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Section
+          title="Elixir leaked"
+          description={analytics.elixirLeaked.note}
+        >
+          <div className="grid grid-cols-3 gap-4">
+            <Metric label="Overall" value={analytics.elixirLeaked.averageOverall ?? "—"} />
+            <Metric label="On wins" value={analytics.elixirLeaked.averageOnWins ?? "—"} tone="win" />
+            <Metric label="On losses" value={analytics.elixirLeaked.averageOnLosses ?? "—"} tone="loss" />
           </div>
-        </div>
+        </Section>
 
-        <div className="surface p-5">
-          <SectionHeader
-            title="Trophy / rating history"
-            description="Absolute trophy progression requires startingTrophies on battles."
-          />
-          {analytics.trophyProgression.length ? (
-            <div className="mt-3 space-y-2 text-sm">
-              {analytics.trophyProgression
-                .slice(-8)
-                .reverse()
-                .map((point) => (
-                  <div
-                    key={`${point.battleTime}-${point.startingTrophies}`}
-                    className="flex justify-between gap-3 text-[var(--text-muted)]"
-                  >
-                    <span>{point.battleTime.slice(0, 16).replace("T", " ")}</span>
-                    <span className="tabular text-[var(--text)]">
-                      {point.startingTrophies}
-                      {point.trophyChange != null
-                        ? ` (${point.trophyChange > 0 ? "+" : ""}${point.trophyChange})`
-                        : ""}
-                    </span>
+        <Section
+          title="Deck changes"
+          description="Observed switches between consecutive stored battles."
+        >
+          {switches.length ? (
+            <ul className="space-y-3">
+              {switches.map((entry) => (
+                <li
+                  key={`${entry.battleTime}-${entry.deckIdentityKey}`}
+                  className="border-b border-[var(--border)] pb-3 last:border-0 last:pb-0"
+                >
+                  <div className="text-xs text-[var(--text-faint)]">
+                    {formatDateTime(entry.battleTime)}
                   </div>
-                ))}
-            </div>
+                  <div className="mt-1 text-sm text-[var(--text-muted)]">
+                    Switched to {entry.cards.slice(0, 4).join(", ")}
+                    {entry.cards.length > 4 ? "…" : ""}
+                  </div>
+                </li>
+              ))}
+            </ul>
           ) : (
-            <div className="mt-4 rounded-2xl border border-dashed border-[var(--border)] px-4 py-8 text-sm leading-relaxed text-[var(--text-muted)]">
-              Absolute trophy history cannot be calculated from the current battle log.
-              Ranked battles in this dataset usually omit <code>startingTrophies</code>, and
-              rating deltas often appear only on wins.
-              {analytics.rankedRatingDeltas.length ? (
-                <div className="mt-3 text-[var(--text)]">
-                  {analytics.rankedRatingDeltas.length} ranked battles include a rating delta
-                  only — not enough to reconstruct a full rating curve.
-                </div>
-              ) : null}
-            </div>
+            <p className="text-sm text-[var(--text-muted)]">No deck switches observed yet.</p>
           )}
-        </div>
-      </section>
-
-      <section className="surface p-5">
-        <SectionHeader
-          title="Deck usage over time"
-          description="When your stored lineup identity changed between battles."
-        />
-        <div className="mt-4 space-y-2">
-          {analytics.deckUsageOverTime
-            .filter((entry) => entry.changedFromPrevious)
-            .slice(-12)
-            .reverse()
-            .map((entry) => (
-              <div
-                key={`${entry.battleTime}-${entry.deckIdentityKey}`}
-                className="flex flex-col gap-1 rounded-xl px-2 py-2 text-sm hover:bg-white/[0.02] sm:flex-row sm:justify-between"
-              >
-                <span className="text-[var(--text-muted)]">
-                  {entry.battleTime.slice(0, 16).replace("T", " ")}
-                </span>
-                <span className="text-[var(--text)]">{entry.cards.join(" · ")}</span>
-              </div>
-            ))}
-          {!analytics.deckUsageOverTime.some((e) => e.changedFromPrevious) ? (
-            <div className="text-sm text-[var(--text-muted)]">
-              No deck switches observed in stored history.
-            </div>
-          ) : null}
-        </div>
-      </section>
-    </div>
-  );
-}
-
-function MiniStat({
-  label,
-  value,
-  tone = "default",
-}: {
-  label: string;
-  value: number | null;
-  tone?: "default" | "win" | "loss";
-}) {
-  const color =
-    tone === "win" ? "text-[var(--win)]" : tone === "loss" ? "text-[var(--loss)]" : "text-[var(--text)]";
-  return (
-    <div className="surface-soft px-3 py-3">
-      <div className="text-[10px] tracking-[0.14em] text-[var(--text-faint)] uppercase">{label}</div>
-      <div className={`mt-1 tabular text-xl font-semibold ${color}`}>
-        {value == null ? "—" : value.toFixed(1)}
+        </Section>
       </div>
+
+      {!analytics.trophyProgression.length ? (
+        <div className="rounded-[12px] border border-dashed border-[var(--border)] px-5 py-4 text-sm text-[var(--text-muted)]">
+          Absolute trophy progression is unavailable from the battle log for most Ranked matches.
+          {analytics.rankedRatingDeltas.length
+            ? ` ${analytics.rankedRatingDeltas.length} ranked delta points were recorded when trophyChange was present.`
+            : null}
+        </div>
+      ) : null}
     </div>
   );
 }

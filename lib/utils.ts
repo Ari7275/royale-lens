@@ -46,3 +46,51 @@ export function displayPlayerName(name: string | null | undefined, tag?: string 
   if (name && name !== "null") return name;
   return tag ?? "Unknown player";
 }
+
+const BATTLE_MODE_ALIASES: Record<string, string> = {
+  pathOfLegend: "Ranked",
+  PvP: "Trophy Road",
+  boatBattle: "Boat Battle",
+  clanMate: "Clan Mate",
+  challenge: "Challenge",
+  tournament: "Tournament",
+  casual1v1: "Casual 1v1",
+  casual2v2: "Casual 2v2",
+};
+
+function humanizeBattleModePart(part: string): string {
+  if (BATTLE_MODE_ALIASES[part]) return BATTLE_MODE_ALIASES[part];
+
+  // Shield NvN tokens (1v1, 2v2) so digit/letter splits don't break them.
+  const slots: string[] = [];
+  const shielded = part.replace(/(\d)v(\d)/gi, (_, a: string, b: string) => {
+    const index = slots.length;
+    slots.push(`${a}v${b}`);
+    return `‹${index}›`;
+  });
+
+  return shielded
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .replace(/([A-Za-z])(\d)/g, "$1 $2")
+    .replace(/([A-Za-z])(‹)/g, "$1 $2")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/\b\w/g, (char) => char.toUpperCase())
+    .replace(/‹(\d+)›/g, (_, index: string) => slots[Number(index)] ?? "");
+}
+
+/** Humanize API mode ids like `Ranked1v1_NewArena` → `Ranked 1v1 · New Arena`. */
+export function formatBattleMode(
+  gameMode?: string | null,
+  type?: string | null,
+): string {
+  const raw = (gameMode ?? type)?.trim();
+  if (!raw) return "Unknown";
+  if (BATTLE_MODE_ALIASES[raw]) return BATTLE_MODE_ALIASES[raw];
+
+  return raw
+    .split(/[_/]+/)
+    .filter(Boolean)
+    .map(humanizeBattleModePart)
+    .join(" · ");
+}

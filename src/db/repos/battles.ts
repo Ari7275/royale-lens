@@ -1,13 +1,13 @@
 import { asc, count, desc, eq } from "drizzle-orm";
-import type { Battle } from "../../types/api.js";
+import type { Battle } from "../../types/api";
 import type {
   BattlesFile,
   NormalizedBattle,
   NormalizedDeckCard,
   StoredBattle,
-} from "../../types/storage.js";
-import { getDb } from "../client.js";
-import { battleCards, battles } from "../schema.js";
+} from "../../types/storage";
+import { getDb } from "../client";
+import { battleCards, battles } from "../schema";
 
 type BattleCardInsert = typeof battleCards.$inferInsert;
 

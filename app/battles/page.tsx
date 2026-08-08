@@ -1,6 +1,6 @@
 import { BattleExplorer } from "@/components/battles/battle-explorer";
 import { EmptyState } from "@/components/ui/empty-state";
-import { SectionHeader } from "@/components/ui/section-header";
+import { PageHeader } from "@/components/ui/page-header";
 import { loadBattles, loadPlayer } from "@/lib/data/load";
 
 export const dynamic = "force-dynamic";
@@ -8,27 +8,32 @@ export const dynamic = "force-dynamic";
 export default async function BattlesPage() {
   const [battles, player] = await Promise.all([loadBattles(), loadPlayer()]);
 
-  if (!battles?.battles?.length) {
+  if (!battles?.battles.length) {
     return (
-      <EmptyState
-        title="No battles stored"
-        description="Sync your battle log to build a searchable local history."
-      />
+      <div className="space-y-6">
+        <PageHeader
+          title="Battles"
+          description="Searchable history of every battle RoyaleLens has stored."
+        />
+        <EmptyState
+          title="No battles stored"
+          description="Run a sync while battles are still in the official API window to start accumulating history."
+        />
+      </div>
     );
   }
 
   return (
-    <div>
-      <SectionHeader
-        eyebrow="History"
-        title="Battle log"
-        description="Search and filter every battle stored locally. Card levels are never shown."
+    <div className="space-y-6">
+      <PageHeader
+        title="Battles"
+        description={`${battles.battleCount} stored matches · oldest history only exists if synced in time.`}
       />
       <BattleExplorer
-        battles={battles.battles.map(({ id, battleTimeIso, normalized }) => ({
-          id,
-          battleTimeIso,
-          normalized,
+        battles={battles.battles.map((b) => ({
+          id: b.id,
+          battleTimeIso: b.battleTimeIso,
+          normalized: b.normalized,
         }))}
         currentDeckIdentityKey={player?.summary.currentDeckIdentityKey}
       />

@@ -1,17 +1,17 @@
-import type { ClashRoyaleClient } from "../api/client.js";
-import { ClashRoyaleApiError } from "../api/client.js";
+import type { ClashRoyaleClient } from "../api/client";
+import { ClashRoyaleApiError } from "../api/client";
 import {
   fetchClan,
   fetchCurrentRiverRace,
   fetchEvents,
   fetchLeaderboards,
   fetchUpcomingChests,
-} from "../api/endpoints.js";
-import type { AppConfig } from "../config.js";
-import { saveContextSnapshot } from "../db/repos/context.js";
-import { getPlayerByTag, loadPlayerFile } from "../db/repos/players.js";
-import { finishSyncRun, startSyncRun } from "../db/repos/sync-runs.js";
-import type { ContextFile } from "../types/storage.js";
+} from "../api/endpoints";
+import type { AppConfig } from "../config";
+import { saveContextSnapshot } from "../db/repos/context";
+import { getPlayerByTag, loadPlayerFile } from "../db/repos/players";
+import { finishSyncRun, startSyncRun } from "../db/repos/sync-runs";
+import type { ContextFile } from "../types/storage";
 
 function errorMessage(error: unknown): string {
   if (error instanceof ClashRoyaleApiError) return error.message;

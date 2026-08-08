@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
-import { getDb } from "../client.js";
-import { syncRuns } from "../schema.js";
+import { getDb } from "../client";
+import { syncRuns } from "../schema";
 
 export type SyncRunType =
   | "full"

@@ -1,9 +1,9 @@
 import { desc, eq, inArray } from "drizzle-orm";
-import type { RankingList } from "../../types/api.js";
-import type { MetaDerived, MetaFile, SampledMetaPlayer } from "../../types/storage.js";
-import { deriveMetaStats } from "../../analytics/meta-stats.js";
-import { getDb } from "../client.js";
-import { leaderboardSnapshots, metaObservations, metaPlayers, syncRuns } from "../schema.js";
+import type { RankingList } from "../../types/api";
+import type { MetaDerived, MetaFile, SampledMetaPlayer } from "../../types/storage";
+import { deriveMetaStats } from "../../analytics/meta-stats";
+import { getDb } from "../client";
+import { leaderboardSnapshots, metaObservations, metaPlayers, syncRuns } from "../schema";
 
 const META_DISCLAIMER =
   "This represents the locally sampled top-player dataset, not the complete Clash Royale meta.";

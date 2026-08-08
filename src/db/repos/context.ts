@@ -1,7 +1,7 @@
 import { desc, eq } from "drizzle-orm";
-import type { ContextFile } from "../../types/storage.js";
-import { getDb } from "../client.js";
-import { contextSnapshots } from "../schema.js";
+import type { ContextFile } from "../../types/storage";
+import { getDb } from "../client";
+import { contextSnapshots } from "../schema";
 
 export async function saveContextSnapshot(
   playerId: string,

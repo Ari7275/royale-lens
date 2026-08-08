@@ -1,12 +1,12 @@
-import type { ClashRoyaleClient } from "../api/client.js";
-import { ClashRoyaleApiError } from "../api/client.js";
-import { fetchGlobalPlayerRankings, fetchPlayer } from "../api/endpoints.js";
-import { deriveMetaStats, enrichSampledPlayer } from "../analytics/meta-stats.js";
-import type { AppConfig } from "../config.js";
-import { loadLatestMetaFile, saveMetaSample } from "../db/repos/meta.js";
-import { finishSyncRun, startSyncRun } from "../db/repos/sync-runs.js";
-import type { MetaFile, SampledMetaPlayer } from "../types/storage.js";
-import { mapWithConcurrency } from "../utils/concurrency.js";
+import type { ClashRoyaleClient } from "../api/client";
+import { ClashRoyaleApiError } from "../api/client";
+import { fetchGlobalPlayerRankings, fetchPlayer } from "../api/endpoints";
+import { deriveMetaStats, enrichSampledPlayer } from "../analytics/meta-stats";
+import type { AppConfig } from "../config";
+import { loadLatestMetaFile, saveMetaSample } from "../db/repos/meta";
+import { finishSyncRun, startSyncRun } from "../db/repos/sync-runs";
+import type { MetaFile, SampledMetaPlayer } from "../types/storage";
+import { mapWithConcurrency } from "../utils/concurrency";
 
 export async function syncMeta(
   client: ClashRoyaleClient,

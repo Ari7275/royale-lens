@@ -1,7 +1,7 @@
-export function EmptyChart({ message }: { message: string }) {
+export function EmptyChart({ label = "Not enough data yet" }: { label?: string }) {
   return (
-    <div className="flex h-56 items-center justify-center rounded-2xl border border-dashed border-[var(--border)] bg-white/[0.015] px-6 text-center text-sm text-[var(--text-muted)]">
-      {message}
+    <div className="flex h-[220px] items-center justify-center rounded-[12px] border border-dashed border-[var(--border)] bg-[var(--bg-soft)]/50 text-sm text-[var(--text-faint)]">
+      {label}
     </div>
   );
 }

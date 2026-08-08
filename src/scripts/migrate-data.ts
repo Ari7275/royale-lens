@@ -6,16 +6,16 @@
  *   npm run db:migrate-data   # import JSON → Postgres
  */
 import { config as loadDotenv } from "dotenv";
-import { buildPersonalAnalytics } from "../analytics/personal.js";
-import { deriveMetaStats } from "../analytics/meta-stats.js";
-import { closeDb } from "../db/client.js";
-import { saveAnalyticsSnapshot } from "../db/repos/analytics.js";
-import { importBattlesIdempotent, loadBattlesFile } from "../db/repos/battles.js";
-import { cardCount, upsertCardCatalog } from "../db/repos/cards.js";
-import { loadLatestContextFile, saveContextSnapshot } from "../db/repos/context.js";
-import { loadLatestMetaFile, saveMetaSample } from "../db/repos/meta.js";
-import { getPlayerByTag, loadPlayerFile, upsertPlayer } from "../db/repos/players.js";
-import { finishSyncRun, startSyncRun } from "../db/repos/sync-runs.js";
+import { buildPersonalAnalytics } from "../analytics/personal";
+import { deriveMetaStats } from "../analytics/meta-stats";
+import { closeDb } from "../db/client";
+import { saveAnalyticsSnapshot } from "../db/repos/analytics";
+import { importBattlesIdempotent, loadBattlesFile } from "../db/repos/battles";
+import { cardCount, upsertCardCatalog } from "../db/repos/cards";
+import { loadLatestContextFile, saveContextSnapshot } from "../db/repos/context";
+import { loadLatestMetaFile, saveMetaSample } from "../db/repos/meta";
+import { getPlayerByTag, loadPlayerFile, upsertPlayer } from "../db/repos/players";
+import { finishSyncRun, startSyncRun } from "../db/repos/sync-runs";
 import type {
   BattlesFile,
   CardsFile,
@@ -24,11 +24,11 @@ import type {
   PersonalAnalytics,
   PlayerFile,
   StoredBattle,
-} from "../types/storage.js";
-import { normalizeBattle } from "../utils/battle-normalize.js";
-import { readJsonFile } from "../utils/json-store.js";
-import { DATA_FILES } from "../utils/paths.js";
-import { buildPlayerSummary } from "../utils/player-summary.js";
+} from "../types/storage";
+import { normalizeBattle } from "../utils/battle-normalize";
+import { readJsonFile } from "../utils/json-store";
+import { DATA_FILES } from "../utils/paths";
+import { buildPlayerSummary } from "../utils/player-summary";
 
 loadDotenv();
 

@@ -1,4 +1,4 @@
-import type { Battle } from "../types/api.js";
+import type { Battle } from "../types/api";
 
 export type BattleOutcome = "win" | "loss" | "draw" | "unknown";
 

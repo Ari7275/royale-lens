@@ -7,8 +7,8 @@ import {
   type CardsResponse,
   type Player,
   type RankingList,
-} from "../types/api.js";
-import type { ClashRoyaleClient } from "./client.js";
+} from "../types/api";
+import type { ClashRoyaleClient } from "./client";
 
 export function encodeTag(tag: string): string {
   const normalized = tag.startsWith("#") ? tag : `#${tag}`;

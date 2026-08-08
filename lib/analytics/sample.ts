@@ -6,8 +6,8 @@ export function sampleSizeInfo(games: number): {
   label: string;
 } {
   if (games <= 2) return { games, tier: "low", label: "Low sample" };
-  if (games <= 9) return { games, tier: "preliminary", label: "Preliminary" };
-  return { games, tier: "meaningful", label: "Meaningful sample" };
+  if (games <= 9) return { games, tier: "preliminary", label: "Early signal" };
+  return { games, tier: "meaningful", label: "Useful sample" };
 }
 
 export function recordLabel(wins: number, games: number): string {

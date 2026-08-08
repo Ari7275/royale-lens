@@ -1,8 +1,8 @@
 import { eq } from "drizzle-orm";
-import type { CardsResponse } from "../../types/api.js";
-import type { CardsFile } from "../../types/storage.js";
-import { getDb } from "../client.js";
-import { cards } from "../schema.js";
+import type { CardsResponse } from "../../types/api";
+import type { CardsFile } from "../../types/storage";
+import { getDb } from "../client";
+import { cards } from "../schema";
 
 function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" ? (value as Record<string, unknown>) : {};

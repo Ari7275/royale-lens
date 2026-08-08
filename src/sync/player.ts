@@ -1,10 +1,10 @@
-import type { ClashRoyaleClient } from "../api/client.js";
-import { fetchPlayer } from "../api/endpoints.js";
-import type { AppConfig } from "../config.js";
-import { upsertPlayer } from "../db/repos/players.js";
-import { finishSyncRun, startSyncRun } from "../db/repos/sync-runs.js";
-import type { PlayerFile } from "../types/storage.js";
-import { buildPlayerSummary } from "../utils/player-summary.js";
+import type { ClashRoyaleClient } from "../api/client";
+import { fetchPlayer } from "../api/endpoints";
+import type { AppConfig } from "../config";
+import { upsertPlayer } from "../db/repos/players";
+import { finishSyncRun, startSyncRun } from "../db/repos/sync-runs";
+import type { PlayerFile } from "../types/storage";
+import { buildPlayerSummary } from "../utils/player-summary";
 
 export async function syncPlayer(
   client: ClashRoyaleClient,

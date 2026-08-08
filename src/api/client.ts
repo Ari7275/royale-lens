@@ -1,4 +1,4 @@
-import { sleep } from "../utils/concurrency.js";
+import { sleep } from "../utils/concurrency";
 
 export class ClashRoyaleApiError extends Error {
   readonly status: number;

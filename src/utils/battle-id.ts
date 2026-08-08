@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { Battle } from "../types/api.js";
+import type { Battle } from "../types/api";
 
 function participantTags(battle: Battle): string[] {
   const tags = [...(battle.team ?? []), ...(battle.opponent ?? [])]

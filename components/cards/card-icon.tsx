@@ -3,10 +3,17 @@ import type { CardPlayMode, NormalizedDeckCard } from "@/lib/types/dashboard";
 import { cn } from "@/lib/utils";
 
 const SIZE = {
-  sm: 36,
+  xs: 36,
+  sm: 42,
   md: 48,
-  lg: 64,
+  lg: 60,
 } as const;
+
+function modeLabel(mode: CardPlayMode): string | null {
+  if (mode === "evo") return "Evo";
+  if (mode === "hero") return "Hero";
+  return null;
+}
 
 export function CardIcon({
   name,
@@ -22,16 +29,16 @@ export function CardIcon({
   className?: string;
 }) {
   const px = SIZE[size];
-  const modeLabel = null;
+  const label = null; //modeLabel(mode);
 
   return (
     <div
       className={cn(
-        "relative shrink-0 overflow-hidden rounded-[10px] border border-white/10 bg-[#0d1016] shadow-[0_8px_20px_rgba(0,0,0,0.35)] transition-transform duration-150 hover:-translate-y-0.5",
+        "relative shrink-0 overflow-hidden rounded-[9px] border border-[var(--border)] bg-[var(--bg-soft)] shadow-[var(--shadow-sm)] transition-transform duration-150 hover:-translate-y-px",
         className,
       )}
       style={{ width: px, height: px }}
-      title={modeLabel ? `${name} (${modeLabel})` : name}
+      title={label ? `${name} (${label})` : name}
     >
       {imageUrl ? (
         <Image
@@ -43,20 +50,20 @@ export function CardIcon({
           unoptimized
         />
       ) : (
-        <div className="flex h-full w-full items-center justify-center px-1 text-center text-[9px] leading-tight text-[var(--text-faint)]">
+        <div className="flex h-full w-full items-center justify-center px-0.5 text-center text-[8px] leading-tight text-[var(--text-faint)]">
           {name}
         </div>
       )}
-      {modeLabel ? (
+      {label ? (
         <span
           className={cn(
             "absolute right-0.5 bottom-0.5 rounded px-1 text-[8px] font-semibold tracking-wide uppercase",
             mode === "evo"
-              ? "bg-[rgba(143,164,255,0.9)] text-[#0b0d12]"
-              : "bg-[rgba(212,165,116,0.95)] text-[#0b0d12]",
+              ? "bg-[var(--accent)] text-white"
+              : "bg-[var(--draw)] text-[#12151a]",
           )}
         >
-          {modeLabel}
+          {label}
         </span>
       ) : null}
     </div>

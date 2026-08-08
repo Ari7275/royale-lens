@@ -1,8 +1,8 @@
 import { DeckList } from "@/components/decks/deck-list";
 import { EmptyState } from "@/components/ui/empty-state";
-import { SectionHeader } from "@/components/ui/section-header";
-import { cardLookupFromCatalog, loadAnalytics, loadCards, loadPlayer } from "@/lib/data/load";
+import { PageHeader } from "@/components/ui/page-header";
 import type { PersonalAnalyticsByDeck } from "@/lib/types/dashboard";
+import { cardLookupFromCatalog, loadAnalytics, loadCards, loadPlayer } from "@/lib/data/load";
 
 export const dynamic = "force-dynamic";
 
@@ -13,39 +13,45 @@ export default async function DecksPage() {
     loadPlayer(),
   ]);
 
-  if (!analytics?.byDeck?.length) {
+  if (!analytics) {
     return (
-      <EmptyState
-        title="No decks analyzed yet"
-        description="Sync battles to compute deck performance from your local history."
-      />
+      <div className="space-y-6">
+        <PageHeader title="Decks" description="Performance by exact lineup and tower troop." />
+        <EmptyState
+          title="No deck analytics yet"
+          description="Sync battles to measure how each stored lineup performs."
+        />
+      </div>
     );
   }
 
   const lookup = cardLookupFromCatalog(cards);
-  const names = new Set<string>();
-  const decks: Array<PersonalAnalyticsByDeck> = [];
-  for (const deck of analytics.byDeck) {
-    if(deck.cards.length === 8) decks.push(deck);
-    for (const name of deck.cards) names.add(name);
-  }
-  const imageByName: Record<string, string | null> = {};
-  for (const name of names) {
-    imageByName[name] = lookup.byName(name).imageUrl;
-  }
+  const decks: PersonalAnalyticsByDeck[] = analytics.byDeck.filter(
+    (deck) => deck.cards.length === 8,
+  );
 
   return (
-    <div>
-      <SectionHeader
-        eyebrow="Lineups"
+    <div className="space-y-6">
+      <PageHeader
         title="Decks"
-        description="Every distinct deck identity from stored battles, including tower troop. Levels ignored."
+        description="Exact deck identity ignores card levels. Current lineup is highlighted when it appears in stored games."
       />
-      <DeckList
-        decks={decks}
-        currentDeckIdentityKey={player?.summary.currentDeckIdentityKey}
-        imageByName={imageByName}
-      />
+      {decks.length ? (
+        <DeckList
+          decks={decks}
+          imageMap={Object.fromEntries(
+            decks.flatMap((deck) =>
+              deck.cards.map((name) => [name, lookup.byName(name).imageUrl] as const),
+            ),
+          )}
+          currentDeckIdentityKey={player?.summary.currentDeckIdentityKey}
+        />
+      ) : (
+        <EmptyState
+          title="No standard decks found"
+          description="Stored battles did not include complete 8-card lineups yet."
+        />
+      )}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import type { ApiCardRef } from "../types/api.js";
+import type { ApiCardRef } from "../types/api";
 
 /** Played-as / deployed mode encoded by API `evolutionLevel` on deck & battle cards. */
 export type CardPlayMode = "normal" | "evo" | "hero";

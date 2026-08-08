@@ -1,6 +1,6 @@
-import type { Battle, CardsResponse, Player, RankingList } from "./api.js";
-import type { CardPlayMode } from "../utils/card-mode.js";
-import type { BattleOutcome } from "../utils/outcome.js";
+import type { Battle, CardsResponse, Player, RankingList } from "./api";
+import type { CardPlayMode } from "../utils/card-mode";
+import type { BattleOutcome } from "../utils/outcome";
 
 export type NormalizedDeckCard = {
   id: number | null;

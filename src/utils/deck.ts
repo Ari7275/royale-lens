@@ -1,5 +1,5 @@
-import type { ApiCardRef } from "../types/api.js";
-import { resolveCardPlayMode, type CardPlayMode } from "./card-mode.js";
+import type { ApiCardRef } from "../types/api";
+import { resolveCardPlayMode, type CardPlayMode } from "./card-mode";
 
 export function cardLabel(card: ApiCardRef): string {
   return card.name ?? (card.id != null ? `Card#${card.id}` : "Unknown card");

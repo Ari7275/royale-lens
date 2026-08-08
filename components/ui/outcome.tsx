@@ -1,55 +1,73 @@
 import type { BattleOutcome } from "@/lib/types/dashboard";
 import { cn } from "@/lib/utils";
 
-export function OutcomeBadge({ outcome }: { outcome: BattleOutcome }) {
-  const styles =
-    outcome === "win"
-      ? "bg-[var(--win-soft)] text-[var(--win)]"
-      : outcome === "loss"
-        ? "bg-[var(--loss-soft)] text-[var(--loss)]"
-        : outcome === "draw"
-          ? "bg-white/[0.06] text-[var(--text-muted)]"
-          : "bg-white/[0.04] text-[var(--text-faint)]";
+const styles: Record<BattleOutcome, string> = {
+  win: "bg-[var(--win-soft)] text-[var(--win)]",
+  loss: "bg-[var(--loss-soft)] text-[var(--loss)]",
+  draw: "bg-[var(--draw-soft)] text-[var(--draw)]",
+  unknown: "bg-[var(--bg-soft)] text-[var(--text-faint)]",
+};
 
+export function OutcomeBadge({
+  outcome,
+  compact = false,
+}: {
+  outcome: BattleOutcome;
+  compact?: boolean;
+}) {
+  const label =
+    outcome === "win" ? "Win" : outcome === "loss" ? "Loss" : outcome === "draw" ? "Draw" : "—";
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-semibold tracking-[0.12em] uppercase",
-        styles,
+        "inline-flex items-center rounded-md font-medium capitalize",
+        compact ? "px-1.5 py-0.5 text-[10px]" : "px-2 py-0.5 text-xs",
+        styles[outcome],
       )}
     >
-      {outcome}
+      {label}
     </span>
   );
 }
 
-export function WinRateBar({
-  winRate,
-  wins,
-  losses,
-}: {
-  winRate: number | null;
-  wins: number;
-  losses: number;
-}) {
-  const total = wins + losses;
-  const winPct = total === 0 ? 0 : (wins / total) * 100;
+export function OutcomeDot({ outcome }: { outcome: BattleOutcome }) {
   return (
-    <div>
-      <div className="mb-2 flex items-baseline justify-between gap-3">
-        <span className="text-sm text-[var(--text-muted)]">
-          {wins}W · {losses}L
-        </span>
-        <span className="tabular text-sm font-medium text-[var(--text)]">
-          {winRate == null ? "—" : `${(winRate * 100).toFixed(1)}%`}
-        </span>
-      </div>
-      <div className="h-1.5 overflow-hidden rounded-full bg-white/[0.05]">
-        <div
-          className="h-full rounded-full bg-[linear-gradient(90deg,var(--win),rgba(111,191,154,0.55))] transition-all duration-300"
-          style={{ width: `${winPct}%` }}
-        />
-      </div>
+    <span
+      className={cn(
+        "inline-block h-2 w-2 rounded-full",
+        outcome === "win" && "bg-[var(--win)]",
+        outcome === "loss" && "bg-[var(--loss)]",
+        outcome === "draw" && "bg-[var(--draw)]",
+        outcome === "unknown" && "bg-[var(--text-faint)]",
+      )}
+      aria-hidden="true"
+    />
+  );
+}
+
+export function WinRateBar({
+  rate,
+  muted = false,
+}: {
+  rate: number | null | undefined;
+  muted?: boolean;
+}) {
+  const pct = rate == null ? 0 : Math.max(0, Math.min(1, rate)) * 100;
+  return (
+    <div
+      className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-soft)]"
+      role="meter"
+      aria-valuenow={Math.round(pct)}
+      aria-valuemin={0}
+      aria-valuemax={100}
+    >
+      <div
+        className={cn(
+          "h-full rounded-full transition-[width] duration-300",
+          muted ? "bg-[var(--text-faint)]" : "bg-[var(--accent)]",
+        )}
+        style={{ width: `${pct}%` }}
+      />
     </div>
   );
 }

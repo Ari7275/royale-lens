@@ -4,8 +4,8 @@ import {
   deckKey,
   inferArchetype,
   normalizeDeckCards,
-} from "../utils/deck.js";
-import type { MetaDerived, SampledMetaPlayer } from "../types/storage.js";
+} from "../utils/deck";
+import type { MetaDerived, SampledMetaPlayer } from "../types/storage";
 
 export function deriveMetaStats(
   sampledPlayers: SampledMetaPlayer[],

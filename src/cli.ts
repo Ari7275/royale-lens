@@ -1,13 +1,13 @@
-import { ClashRoyaleClient } from "./api/client.js";
-import { loadConfig } from "./config.js";
-import { buildCoachContext } from "./context/coach-context.js";
-import { closeDb } from "./db/client.js";
-import { finishSyncRun, startSyncRun } from "./db/repos/sync-runs.js";
-import { syncBattles } from "./sync/battles.js";
-import { syncCards } from "./sync/cards.js";
-import { syncContext } from "./sync/context.js";
-import { syncMeta } from "./sync/meta.js";
-import { syncPlayer } from "./sync/player.js";
+import { ClashRoyaleClient } from "./api/client";
+import { loadConfig } from "./config";
+import { buildCoachContext } from "./context/coach-context";
+import { closeDb } from "./db/client";
+import { finishSyncRun, startSyncRun } from "./db/repos/sync-runs";
+import { syncBattles } from "./sync/battles";
+import { syncCards } from "./sync/cards";
+import { syncContext } from "./sync/context";
+import { syncMeta } from "./sync/meta";
+import { syncPlayer } from "./sync/player";
 
 async function main(): Promise<void> {
   const command = process.argv[2] ?? "sync";

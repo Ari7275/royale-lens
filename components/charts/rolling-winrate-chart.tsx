@@ -1,64 +1,77 @@
 "use client";
 
 import {
+  Area,
+  AreaChart,
   CartesianGrid,
-  Line,
-  LineChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
-import { ChartTooltip } from "./chart-tooltip";
-import { EmptyChart } from "./empty-chart";
+import { ChartTooltip } from "@/components/charts/chart-tooltip";
+import { EmptyChart } from "@/components/charts/empty-chart";
+import { formatDateTime } from "@/lib/utils";
 
-export function RollingWinRateChart({
-  data,
-}: {
-  data: Array<{ battleTime: string; winRate: number | null }>;
-}) {
-  const points = data
+type Point = {
+  battleTime: string;
+  winRate: number | null;
+  windowSize: number;
+};
+
+export function RollingWinRateChart({ data }: { data: Point[] }) {
+  const series = data
     .filter((d) => d.winRate != null)
     .map((d) => ({
-      label: d.battleTime.slice(5, 16).replace("T", " "),
+      label: formatDateTime(d.battleTime),
       winRate: Number(((d.winRate ?? 0) * 100).toFixed(1)),
+      windowSize: d.windowSize,
     }));
 
-  if (points.length < 2) {
-    return <EmptyChart message="Need more battles to chart rolling win rate." />;
-  }
+  if (series.length < 2) return <EmptyChart label="Need more battles for a trend" />;
 
   return (
-    <div className="h-64">
+    <div className="h-[260px] w-full">
       <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={points}>
-          <CartesianGrid stroke="rgba(255,255,255,0.04)" vertical={false} />
+        <AreaChart data={series} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+          <defs>
+            <linearGradient id="wrFill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="var(--accent)" stopOpacity={0.28} />
+              <stop offset="100%" stopColor="var(--accent)" stopOpacity={0} />
+            </linearGradient>
+          </defs>
+          <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
           <XAxis
             dataKey="label"
-            tick={{ fill: "#5d6578", fontSize: 10 }}
-            axisLine={false}
             tickLine={false}
+            axisLine={false}
             minTickGap={28}
+            tick={{ fill: "var(--chart-axis)", fontSize: 11 }}
           />
           <YAxis
             domain={[0, 100]}
-            tick={{ fill: "#5d6578", fontSize: 11 }}
-            axisLine={false}
             tickLine={false}
-            width={32}
+            axisLine={false}
+            width={36}
             tickFormatter={(v) => `${v}%`}
+            tick={{ fill: "var(--chart-axis)", fontSize: 11 }}
           />
-          <Tooltip content={<ChartTooltip />} />
-          <Line
+          <Tooltip
+            content={
+              <ChartTooltip valueFormatter={(v) => `${v}%`} />
+            }
+          />
+          <Area
             type="monotone"
             dataKey="winRate"
             name="Win rate"
-            stroke="#d4a574"
-            strokeWidth={2.2}
+            stroke="var(--accent)"
+            strokeWidth={2}
+            fill="url(#wrFill)"
             dot={false}
-            activeDot={{ r: 4, fill: "#d4a574" }}
+            activeDot={{ r: 4, strokeWidth: 0, fill: "var(--accent)" }}
           />
-        </LineChart>
+        </AreaChart>
       </ResponsiveContainer>
     </div>
   );

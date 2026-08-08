@@ -1,12 +1,12 @@
-import type { Player } from "../types/api.js";
-import type { PlayerSummary } from "../types/storage.js";
+import type { Player } from "../types/api";
+import type { PlayerSummary } from "../types/storage";
 import {
   averageElixir,
   deckIdentityKey,
   inferArchetype,
   normalizeDeckCardList,
   normalizeDeckCards,
-} from "./deck.js";
+} from "./deck";
 
 function displayName(name: string | undefined | null): string | null {
   if (name == null || name === "" || name === "null") return null;

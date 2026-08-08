@@ -1,15 +1,18 @@
+import Link from "next/link";
 import { DeckStrip } from "@/components/cards/deck-strip";
-import { DailyGamesChart } from "@/components/charts/daily-games-chart";
 import { RollingWinRateChart } from "@/components/charts/rolling-winrate-chart";
-import { WinLossDonut } from "@/components/charts/win-loss-donut";
 import { EmptyState } from "@/components/ui/empty-state";
-import { OutcomeBadge } from "@/components/ui/outcome";
-import { SectionHeader } from "@/components/ui/section-header";
-import { StatChip, StatHero } from "@/components/ui/stat";
+import { Metric } from "@/components/ui/metric";
+import { OutcomeBadge, OutcomeDot } from "@/components/ui/outcome";
+import { PageHeader } from "@/components/ui/page-header";
+import { Section } from "@/components/ui/section";
+import { SyncPanel } from "@/components/system/sync-panel";
+import { buildOverviewInsights } from "@/lib/analytics/insights";
 import { cardLookupFromCatalog, loadDashboardBundle } from "@/lib/data/load";
 import { rankedLeagueName } from "@/lib/ranked";
 import {
   displayPlayerName,
+  formatBattleMode,
   formatDateTime,
   formatNumber,
   formatPct,
@@ -23,233 +26,250 @@ export default async function OverviewPage() {
 
   if (!player?.summary || !analytics || !battles) {
     return (
-      <EmptyState
-        title="Sync your Clash Royale data"
-        description="Run a manual sync to generate the local dataset this dashboard reads from."
-      />
+      <div className="space-y-6">
+        <PageHeader
+          title="RoyaleLens"
+          description="Your local Clash Royale performance, grounded in stored battles."
+        />
+        <EmptyState
+          title="Nothing synced yet"
+          description="Run a manual sync to pull your profile and battle history into PostgreSQL."
+          actionLabel="Open System"
+        />
+        <SyncPanel />
+      </div>
     );
   }
 
   const summary = player.summary;
   const lookup = cardLookupFromCatalog(cards);
   const recentBattles = battles.battles.slice(0, 8);
-  const deckUsage = analytics.byDeck.slice(0, 5);
-  const rankedLeague = rankedLeagueName(
-    summary.pathOfLegend.current?.leagueNumber,
-  );
+  const insights = buildOverviewInsights(analytics, summary);
+  const rankedLeague = rankedLeagueName(summary.pathOfLegend.current?.leagueNumber);
   const rankedRating = summary.pathOfLegend.current?.trophies;
   const streak = analytics.streak.current;
-  const streakLabel =
-    streak.kind === "none"
-      ? "No active streak"
-      : `${streak.length} ${streak.kind}${streak.length === 1 ? "" : "s"}`;
+  const recentDelta =
+    analytics.recentPerformance.winRate != null && analytics.winRate != null
+      ? analytics.recentPerformance.winRate - analytics.winRate
+      : null;
+  const currentDeckStats = analytics.byDeck.find(
+    (d) => d.deckIdentityKey === summary.currentDeckIdentityKey,
+  );
 
   const recentTone =
-    (analytics.recentPerformance.winRate ?? 0) >= (analytics.winRate ?? 0)
-      ? "win"
-      : "loss";
+    recentDelta == null ? "default" : recentDelta >= 0 ? "win" : "loss";
 
   return (
-    <div className="space-y-8">
-      <section className="surface relative overflow-hidden px-6 py-7 sm:px-8 sm:py-9">
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(700px_280px_at_80%_0%,rgba(212,165,116,0.12),transparent_60%)]" />
-        <div className="relative grid gap-8 lg:grid-cols-[1.2fr_0.8fr]">
-          <div>
-            <div className="text-[11px] font-medium tracking-[0.22em] text-[var(--text-faint)] uppercase">
-              Overview
-            </div>
-            <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
-              {displayPlayerName(summary.name, summary.tag)}
-            </h1>
-            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-[var(--text-muted)]">
-              <span className="tabular text-[var(--text)]">{summary.tag}</span>
-              {summary.clan?.name ? <span>{summary.clan.name}</span> : null}
-              {summary.arena ? <span>{summary.arena}</span> : null}
-              <span>Synced {formatRelativeTime(player.updatedAt)}</span>
-            </div>
+    <div className="space-y-6">
+      <PageHeader
+        title={displayPlayerName(summary.name, summary.tag)}
+        description={[
+          summary.tag,
+          summary.clan?.name,
+          summary.arena,
+          `Synced ${formatRelativeTime(player.updatedAt)}`,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+        actions={<SyncPanel compact />}
+      />
 
-            <div className="mt-8 grid gap-6 sm:grid-cols-3">
-              <StatHero
-                label="Win rate"
-                value={formatPct(analytics.winRate)}
-                hint={`${analytics.wins}W · ${analytics.losses}L · ${analytics.totalRecordedGames} games`}
-                tone={(analytics.winRate ?? 0) >= 0.5 ? "win" : "loss"}
-              />
-              <StatHero
+      <section className="surface overflow-hidden">
+        <div className="grid gap-0 lg:grid-cols-[1.15fr_0.85fr]">
+          <div className="border-b border-[var(--border)] p-5 sm:p-6 lg:border-r lg:border-b-0">
+            <div className="text-[11px] font-medium tracking-[0.16em] text-[var(--text-faint)] uppercase">
+              Performance
+            </div>
+            <div className="mt-5 grid gap-6 sm:grid-cols-3">
+              <Metric
                 label="Recent form"
                 value={formatPct(analytics.recentPerformance.winRate)}
-                hint={`Last ${analytics.recentPerformance.windowSize} battles`}
+                hint={`${analytics.recentPerformance.wins}W–${analytics.recentPerformance.losses}L · last ${analytics.recentPerformance.windowSize}`}
                 tone={recentTone}
+                size="lg"
               />
-              <StatHero
-                label="Current streak"
-                value={streak.kind === "none" ? "—" : streak.length}
-                hint={streakLabel}
+              <Metric
+                label="Overall WR"
+                value={formatPct(analytics.winRate)}
+                hint={`${analytics.wins}W · ${analytics.losses}L · ${analytics.totalRecordedGames} stored`}
+              />
+              <Metric
+                label="Streak"
+                value={
+                  streak.kind === "none"
+                    ? "—"
+                    : `${streak.length}${streak.kind === "win" ? "W" : "L"}`
+                }
+                hint={
+                  streak.kind === "none"
+                    ? "No active streak"
+                    : streak.kind === "win"
+                      ? "Winning streak"
+                      : "Losing streak"
+                }
                 tone={
-                  streak.kind === "win"
-                    ? "win"
-                    : streak.kind === "loss"
-                      ? "loss"
-                      : "default"
+                  streak.kind === "win" ? "win" : streak.kind === "loss" ? "loss" : "default"
                 }
               />
             </div>
-          </div>
-
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-3">
-              <StatChip
-                label="Trophies"
-                value={formatNumber(summary.trophies)}
-                tone="gold"
-              />
-              <StatChip
-                label="Best"
-                value={formatNumber(summary.bestTrophies)}
-              />
-              <StatChip
+            <div className="mt-6 flex flex-wrap gap-2">
+              <MetaChip label="Trophies" value={formatNumber(summary.trophies)} />
+              <MetaChip label="Best" value={formatNumber(summary.bestTrophies)} />
+              <MetaChip
                 label="Ranked"
                 value={
                   rankedLeague
                     ? `${rankedLeague}${typeof rankedRating === "number" ? ` · ${rankedRating}` : ""}`
                     : "—"
                 }
-                tone="gold"
               />
-              <StatChip
+              <MetaChip
                 label="Competitive WR"
                 value={formatPct(analytics.competitivePerformance.winRate)}
               />
             </div>
-            <div className="surface-soft p-4">
-              <div className="mb-3 flex items-center justify-between gap-3">
-                <div>
-                  <div className="text-[11px] tracking-[0.14em] text-[var(--text-faint)] uppercase">
-                    Current deck
-                  </div>
-                  <div className="mt-1 text-sm text-[var(--text-muted)]">
-                    {summary.currentDeckArchetype ?? "Archetype not inferred"}
-                    {summary.currentDeckAverageElixir != null
-                      ? ` · ${summary.currentDeckAverageElixir} elixir`
-                      : ""}
-                    {summary.towerTroop ? ` · ${summary.towerTroop}` : ""}
-                  </div>
+          </div>
+
+          <div className="p-5 sm:p-6">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="text-[11px] font-medium tracking-[0.16em] text-[var(--text-faint)] uppercase">
+                  Current deck
+                </div>
+                <div className="mt-1 text-sm text-[var(--text-muted)]">
+                  {[
+                    summary.currentDeckArchetype ?? "Archetype unknown",
+                    summary.currentDeckAverageElixir != null
+                      ? `${summary.currentDeckAverageElixir} elixir`
+                      : null,
+                    summary.towerTroop,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </div>
               </div>
-              <DeckStrip cards={summary.currentDeck} size="md" markCurrent />
+              {currentDeckStats ? (
+                <div className="text-right">
+                  <div className="tabular text-lg font-semibold">
+                    {formatPct(currentDeckStats.winRate)}
+                  </div>
+                  <div className="text-[11px] text-[var(--text-faint)]">
+                    {currentDeckStats.wins}/{currentDeckStats.games} stored
+                  </div>
+                </div>
+              ) : null}
             </div>
+            <div className="mt-4">
+              <DeckStrip cards={summary.currentDeck} size="md" />
+            </div>
+            <Link
+              href="/decks"
+              className="mt-5 inline-flex text-sm font-medium text-[var(--accent-text)] transition-opacity hover:opacity-80"
+            >
+              View deck performance →
+            </Link>
           </div>
         </div>
       </section>
 
-      <section className="grid gap-4 lg:grid-cols-3">
-        <div className="surface p-5 lg:col-span-1">
-          <SectionHeader
-            eyebrow="Distribution"
-            title="Wins & losses"
-            className="mb-2"
-          />
-          <WinLossDonut
-            wins={analytics.wins}
-            losses={analytics.losses}
-            draws={analytics.draws}
-          />
-        </div>
-        <div className="surface p-5 lg:col-span-2">
-          <SectionHeader
-            eyebrow="Trend"
-            title="Rolling win rate"
-            description="10-battle rolling window across stored history."
-            className="mb-2"
-          />
+      <div className="grid gap-6 lg:grid-cols-[1.4fr_0.6fr]">
+        <Section
+          title="Performance trend"
+          description="10-battle rolling win rate across your stored history."
+        >
           <RollingWinRateChart data={analytics.rollingWinRate} />
-        </div>
-      </section>
+        </Section>
 
-      <section className="grid gap-4 lg:grid-cols-2">
-        <div className="surface p-5">
-          <SectionHeader
-            eyebrow="Activity"
-            title="Games by day"
-            description="Wins and losses stacked from local battle history."
-          />
-          <DailyGamesChart data={analytics.dailySeries} />
-        </div>
-        <div className="surface p-5">
-          <SectionHeader
-            eyebrow="Lineups"
-            title="Deck usage"
-            description="Most-played decks in your stored battles."
-          />
-          <div className="space-y-3">
-            {deckUsage.map((deck) => (
-              <div
-                key={deck.deckIdentityKey}
-                className="surface-soft flex flex-col gap-3 p-3 transition-colors hover:bg-white/[0.035]"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <DeckStrip
-                    names={deck.cards}
-                    imageByName={(name) => lookup.byName(name).imageUrl}
-                    size="sm"
-                    markCurrent={
-                      deck.deckIdentityKey === summary.currentDeckIdentityKey
-                    }
-                  />
-                  <div className="text-right">
-                    <div className="tabular text-sm font-semibold">
-                      {formatPct(deck.winRate)}
-                    </div>
-                    <div className="text-[11px] text-[var(--text-faint)]">
-                      {deck.wins}/{deck.games}
-                    </div>
+        <Section title="Key patterns" description="Factual signals from stored battles.">
+          {insights.length ? (
+            <ul className="space-y-4">
+              {insights.map((insight) => (
+                <li key={insight.id} className="border-b border-[var(--border)] pb-4 last:border-0 last:pb-0">
+                  <div className="text-[11px] font-medium tracking-[0.12em] text-[var(--text-faint)] uppercase">
+                    {insight.label}
                   </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
+                  <div className="mt-1 text-sm font-semibold tracking-tight">{insight.value}</div>
+                  <div className="mt-1 text-xs leading-relaxed text-[var(--text-muted)]">
+                    {insight.detail}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-[var(--text-muted)]">
+              Sync more battles to surface recurring patterns.
+            </p>
+          )}
+        </Section>
+      </div>
 
-      <section className="surface p-5">
-        <SectionHeader
-          eyebrow="Recent"
-          title="Latest battles"
-          description="Newest first from your local store."
-        />
+      <Section
+        title="Recent battles"
+        description="Latest matches from your accumulated history."
+        action={
+          <Link
+            href="/battles"
+            className="text-sm font-medium text-[var(--accent-text)] hover:opacity-80"
+          >
+            Explore all
+          </Link>
+        }
+        bodyClassName="p-0"
+      >
         <div className="divide-y divide-[var(--border)]">
           {recentBattles.map((battle) => {
             const n = battle.normalized;
             return (
               <div
                 key={battle.id}
-                className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
+                className="flex flex-col gap-3 px-5 py-3.5 transition-colors hover:bg-[var(--bg-hover)] sm:flex-row sm:items-center sm:gap-4"
               >
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <OutcomeBadge outcome={n.outcome} />
-                    <span className="text-sm text-[var(--text-muted)]">
-                      {formatDateTime(n.battleTimeIso)}
-                    </span>
-                    <span className="text-sm text-[var(--text-faint)]">
-                      {n.gameMode ?? n.type}
-                    </span>
-                  </div>
-                  <div className="mt-2 text-sm text-[var(--text)]">
-                    vs {displayPlayerName(n.opponent.name, n.opponent.tag)}
-                    {n.me.crowns != null && n.opponent.crowns != null
-                      ? ` · ${n.me.crowns}–${n.opponent.crowns}`
-                      : ""}
+                <div className="flex min-w-[9.5rem] shrink-0 items-start gap-2.5">
+                  <OutcomeDot outcome={n.outcome} />
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <OutcomeBadge outcome={n.outcome} compact />
+                      <span className="text-xs text-[var(--text-faint)]">
+                        {formatDateTime(n.battleTimeIso)}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 text-sm">
+                      vs {displayPlayerName(n.opponent.name, n.opponent.tag)}
+                      {n.me.crowns != null && n.opponent.crowns != null
+                        ? ` · ${n.me.crowns}–${n.opponent.crowns}`
+                        : ""}
+                    </div>
+                    <div className="mt-0.5 text-xs text-[var(--text-faint)]">
+                      {formatBattleMode(n.gameMode, n.type)}
+                    </div>
                   </div>
                 </div>
-                <DeckStrip cards={n.me.cards} size="sm" />
-                vs
-                <DeckStrip cards={n.opponent.cards} size="sm" />
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:justify-end">
+                  <DeckStrip
+                    cards={n.me.cards}
+                    size="xs"
+                    markCurrent={n.me.deckIdentityKey === summary.currentDeckIdentityKey}
+                  />
+                  <DeckStrip
+                    names={n.opponent.cardNames}
+                    imageByName={(name) => lookup.byName(name).imageUrl}
+                    size="xs"
+                  />
+                </div>
               </div>
             );
           })}
         </div>
-      </section>
+      </Section>
+    </div>
+  );
+}
+
+function MetaChip({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-[10px] border border-[var(--border)] bg-[var(--bg-soft)] px-3 py-2">
+      <div className="text-[10px] tracking-[0.12em] text-[var(--text-faint)] uppercase">{label}</div>
+      <div className="mt-0.5 text-sm font-medium tabular">{value}</div>
     </div>
   );
 }

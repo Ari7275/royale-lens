@@ -1,7 +1,7 @@
 import { desc, eq } from "drizzle-orm";
-import type { PersonalAnalytics } from "../../types/storage.js";
-import { getDb } from "../client.js";
-import { analyticsSnapshots } from "../schema.js";
+import type { PersonalAnalytics } from "../../types/storage";
+import { getDb } from "../client";
+import { analyticsSnapshots } from "../schema";
 
 export async function saveAnalyticsSnapshot(
   playerId: string,

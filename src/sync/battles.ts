@@ -1,15 +1,15 @@
-import type { ClashRoyaleClient } from "../api/client.js";
-import { fetchBattleLog } from "../api/endpoints.js";
-import type { AppConfig } from "../config.js";
-import type { Player } from "../types/api.js";
-import { loadBattlesFile, upsertBattles } from "../db/repos/battles.js";
-import { getPlayerByTag, upsertPlayer } from "../db/repos/players.js";
-import { finishSyncRun, startSyncRun } from "../db/repos/sync-runs.js";
-import type { BattlesFile, StoredBattle } from "../types/storage.js";
-import { createBattleId } from "../utils/battle-id.js";
-import { normalizeBattle } from "../utils/battle-normalize.js";
-import { parseApiDate, toIso } from "../utils/dates.js";
-import { buildPlayerSummary } from "../utils/player-summary.js";
+import type { ClashRoyaleClient } from "../api/client";
+import { fetchBattleLog } from "../api/endpoints";
+import type { AppConfig } from "../config";
+import type { Player } from "../types/api";
+import { loadBattlesFile, upsertBattles } from "../db/repos/battles";
+import { getPlayerByTag, upsertPlayer } from "../db/repos/players";
+import { finishSyncRun, startSyncRun } from "../db/repos/sync-runs";
+import type { BattlesFile, StoredBattle } from "../types/storage";
+import { createBattleId } from "../utils/battle-id";
+import { normalizeBattle } from "../utils/battle-normalize";
+import { parseApiDate, toIso } from "../utils/dates";
+import { buildPlayerSummary } from "../utils/player-summary";
 
 function toStoredBattle(
   battle: Parameters<typeof normalizeBattle>[0],

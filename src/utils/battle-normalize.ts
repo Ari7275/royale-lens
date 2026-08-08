@@ -1,5 +1,5 @@
-import type { Battle, BattlePlayer } from "../types/api.js";
-import type { NormalizedBattle, NormalizedBattleSide } from "../types/storage.js";
+import type { Battle, BattlePlayer } from "../types/api";
+import type { NormalizedBattle, NormalizedBattleSide } from "../types/storage";
 import {
   averageElixir,
   deckIdentityKey,
@@ -8,8 +8,8 @@ import {
   inferArchetype,
   normalizeDeckCardList,
   normalizeDeckCards,
-} from "./deck.js";
-import { resolveBattleOutcome } from "./outcome.js";
+} from "./deck";
+import { resolveBattleOutcome } from "./outcome";
 
 function sideFromPlayer(player: BattlePlayer | undefined): NormalizedBattleSide {
   const cards = player?.cards;

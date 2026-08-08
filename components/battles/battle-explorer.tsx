@@ -2,9 +2,15 @@
 
 import { useMemo, useState } from "react";
 import { DeckStrip } from "@/components/cards/deck-strip";
-import { OutcomeBadge } from "@/components/ui/outcome";
+import { Drawer } from "@/components/ui/drawer";
+import { OutcomeBadge, OutcomeDot } from "@/components/ui/outcome";
 import type { NormalizedBattle } from "@/lib/types/dashboard";
-import { displayPlayerName, formatDateTime } from "@/lib/utils";
+import {
+  cn,
+  displayPlayerName,
+  formatBattleMode,
+  formatDateTime,
+} from "@/lib/utils";
 
 type BattleListItem = {
   id: string;
@@ -20,9 +26,15 @@ type Filters = {
 };
 
 function matchesFilters(battle: NormalizedBattle, filters: Filters): boolean {
-  if (filters.result !== "all" && battle.outcome !== filters.result) return false;
-  if (filters.mode !== "all" && (battle.gameMode ?? battle.type) !== filters.mode) return false;
-  if (filters.deck !== "all" && battle.me.deckIdentityKey !== filters.deck) return false;
+  if (filters.result !== "all" && battle.outcome !== filters.result)
+    return false;
+  if (
+    filters.mode !== "all" &&
+    (battle.gameMode ?? battle.type) !== filters.mode
+  )
+    return false;
+  if (filters.deck !== "all" && battle.me.deckIdentityKey !== filters.deck)
+    return false;
   if (filters.query.trim()) {
     const q = filters.query.trim().toLowerCase();
     const hay = [
@@ -30,6 +42,7 @@ function matchesFilters(battle: NormalizedBattle, filters: Filters): boolean {
       battle.opponent.tag,
       battle.gameMode,
       battle.type,
+      formatBattleMode(battle.gameMode, battle.type),
       ...battle.me.cardNames,
       ...battle.opponent.cardNames,
     ]
@@ -50,7 +63,8 @@ export function BattleExplorer({
 }) {
   const modes = useMemo(() => {
     const set = new Set<string>();
-    for (const b of battles) set.add(b.normalized.gameMode ?? b.normalized.type);
+    for (const b of battles)
+      set.add(b.normalized.gameMode ?? b.normalized.type);
     return [...set].sort();
   }, [battles]);
 
@@ -69,215 +83,274 @@ export function BattleExplorer({
     deck: "all",
     query: "",
   });
-  const [selectedId, setSelectedId] = useState<string | null>(battles[0]?.id ?? null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const filtered = useMemo(
     () => battles.filter((b) => matchesFilters(b.normalized, filters)),
     [battles, filters],
   );
 
-  const selected =
-    filtered.find((b) => b.id === selectedId) ?? filtered[0] ?? null;
+  const selected = filtered.find((b) => b.id === selectedId) ?? null;
 
   return (
     <div className="space-y-4">
-      <div className="surface grid gap-3 p-4 md:grid-cols-4">
-        <label className="block text-sm">
-          <span className="mb-1.5 block text-[11px] tracking-[0.14em] text-[var(--text-faint)] uppercase">
-            Search
-          </span>
-          <input
-            value={filters.query}
-            onChange={(e) => setFilters((f) => ({ ...f, query: e.target.value }))}
-            placeholder="Opponent, card, mode…"
-            className="w-full rounded-xl border border-[var(--border)] bg-white/[0.03] px-3 py-2 text-sm outline-none transition focus:border-[rgba(212,165,116,0.45)]"
-          />
-        </label>
-        <label className="block text-sm">
-          <span className="mb-1.5 block text-[11px] tracking-[0.14em] text-[var(--text-faint)] uppercase">
-            Result
-          </span>
-          <select
+      <div className="surface p-3 sm:p-4">
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          <label className="block">
+            <span className="mb-1.5 block text-[11px] font-medium tracking-[0.12em] text-[var(--text-faint)] uppercase">
+              Search
+            </span>
+            <input
+              value={filters.query}
+              onChange={(e) =>
+                setFilters((f) => ({ ...f, query: e.target.value }))
+              }
+              placeholder="Opponent, card, mode…"
+              className="h-10 w-full rounded-[10px] border border-[var(--border)] bg-[var(--bg)] px-3 text-sm outline-none transition-colors focus:border-[var(--border-strong)]"
+            />
+          </label>
+          <FilterSelect
+            label="Result"
             value={filters.result}
-            onChange={(e) =>
-              setFilters((f) => ({ ...f, result: e.target.value as Filters["result"] }))
+            onChange={(value) =>
+              setFilters((f) => ({ ...f, result: value as Filters["result"] }))
             }
-            className="w-full rounded-xl border border-[var(--border)] bg-[#14171f] px-3 py-2 text-sm outline-none"
-          >
-            <option value="all">All</option>
-            <option value="win">Wins</option>
-            <option value="loss">Losses</option>
-          </select>
-        </label>
-        <label className="block text-sm">
-          <span className="mb-1.5 block text-[11px] tracking-[0.14em] text-[var(--text-faint)] uppercase">
-            Mode
-          </span>
-          <select
+            options={[
+              { value: "all", label: "All results" },
+              { value: "win", label: "Wins" },
+              { value: "loss", label: "Losses" },
+            ]}
+          />
+          <FilterSelect
+            label="Mode"
             value={filters.mode}
-            onChange={(e) => setFilters((f) => ({ ...f, mode: e.target.value }))}
-            className="w-full rounded-xl border border-[var(--border)] bg-[#14171f] px-3 py-2 text-sm outline-none"
-          >
-            <option value="all">All modes</option>
-            {modes.map((mode) => (
-              <option key={mode} value={mode}>
-                {mode}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="block text-sm">
-          <span className="mb-1.5 block text-[11px] tracking-[0.14em] text-[var(--text-faint)] uppercase">
-            Deck
-          </span>
-          <select
+            onChange={(value) => setFilters((f) => ({ ...f, mode: value }))}
+            options={[
+              { value: "all", label: "All modes" },
+              ...modes.map((mode) => ({
+                value: mode,
+                label: formatBattleMode(mode),
+              })),
+            ]}
+          />
+          <FilterSelect
+            label="Your deck"
             value={filters.deck}
-            onChange={(e) => setFilters((f) => ({ ...f, deck: e.target.value }))}
-            className="w-full rounded-xl border border-[var(--border)] bg-[#14171f] px-3 py-2 text-sm outline-none"
-          >
-            <option value="all">All decks</option>
-            {decks.map(([key, cards]) => (
-              <option key={key} value={key}>
-                {cards.slice(0, 3).join(", ")}
-                {key === currentDeckIdentityKey ? " (current)" : ""}
-              </option>
-            ))}
-          </select>
-        </label>
+            onChange={(value) => setFilters((f) => ({ ...f, deck: value }))}
+            options={[
+              { value: "all", label: "All decks" },
+              ...decks.map(([key, cards]) => ({
+                value: key,
+                label:
+                  cards.slice(0, 3).join(", ") + (cards.length > 3 ? "…" : ""),
+              })),
+            ]}
+          />
+        </div>
+        <div className="mt-3 text-xs text-[var(--text-faint)]">
+          Showing {filtered.length} of {battles.length} stored battles
+        </div>
       </div>
 
-      <div className="text-sm text-[var(--text-muted)]">
-        Showing <span className="tabular text-[var(--text)]">{filtered.length}</span> of{" "}
-        <span className="tabular text-[var(--text)]">{battles.length}</span> battles
-      </div>
-
-      <div className="grid gap-4 xl:grid-cols-[1.1fr_0.9fr]">
-        <div className="surface divide-y divide-[var(--border)] overflow-hidden">
-          {filtered.length === 0 ? (
-            <div className="px-5 py-12 text-center text-sm text-[var(--text-muted)]">
-              No battles match these filters.
-            </div>
-          ) : (
-            filtered.map((battle) => {
+      <div className="surface overflow-hidden">
+        {filtered.length === 0 ? (
+          <div className="px-5 py-12 text-center text-sm text-[var(--text-muted)]">
+            No battles match these filters.
+          </div>
+        ) : (
+          <ul className="divide-y divide-[var(--border)]">
+            {filtered.map((battle) => {
               const n = battle.normalized;
-              const active = selected?.id === battle.id;
+              const active = selectedId === battle.id;
               return (
-                <button
-                  key={battle.id}
-                  type="button"
-                  onClick={() => setSelectedId(battle.id)}
-                  className={`flex w-full flex-col gap-3 px-4 py-4 text-left transition-colors sm:flex-row sm:items-center sm:justify-between ${
-                    active ? "bg-[var(--gold-soft)]" : "hover:bg-white/[0.025]"
-                  }`}
-                >
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <OutcomeBadge outcome={n.outcome} />
-                      <span className="text-sm text-[var(--text-muted)]">
-                        {formatDateTime(n.battleTimeIso)}
-                      </span>
-                      <span className="text-xs text-[var(--text-faint)]">
-                        {n.gameMode ?? n.type}
-                      </span>
+                <li key={battle.id}>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedId(battle.id)}
+                    className={cn(
+                      "flex w-full flex-col gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[var(--bg-hover)] sm:flex-row sm:items-center",
+                      active && "bg-[var(--accent-soft)]/40",
+                    )}
+                  >
+                   <div className="flex w-full justify-between">
+                      <div className="flex min-w-[11rem] shrink-0 items-start gap-2.5">
+                        <OutcomeDot outcome={n.outcome} />
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <OutcomeBadge outcome={n.outcome} compact />
+                            <span className="text-xs text-[var(--text-faint)]">
+                              {formatDateTime(n.battleTimeIso)}
+                            </span>
+                          </div>
+                          <div className="mt-1 text-sm font-medium">
+                            vs{" "}
+                            {displayPlayerName(n.opponent.name, n.opponent.tag)}
+                          </div>
+                          <div className="mt-0.5 text-xs text-[var(--text-faint)]">
+                            {formatBattleMode(n.gameMode, n.type)}
+                            {n.me.crowns != null && n.opponent.crowns != null
+                              ? ` · ${n.me.crowns}–${n.opponent.crowns}`
+                              : ""}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 flex-wrap items-center gap-3 sm:ml-auto">
+                        <DeckStrip
+                          cards={n.me.cards}
+                          size="xs"
+                          markCurrent={
+                            n.me.deckIdentityKey === currentDeckIdentityKey
+                          }
+                        />
+                        <DeckStrip cards={n.opponent.cards} size="xs" />
+                      </div>
                     </div>
-                    <div className="mt-1.5 truncate text-sm">
-                      vs {displayPlayerName(n.opponent.name, n.opponent.tag)}
-                      {n.me.crowns != null && n.opponent.crowns != null
-                        ? ` · ${n.me.crowns}–${n.opponent.crowns}`
-                        : ""}
-                    </div>
-                  </div>
-                  <DeckStrip cards={n.opponent.cards} size="sm" />
-                </button>
+                  </button>
+                </li>
               );
-            })
-          )}
-        </div>
-
-        <div className="surface p-5">
-          {selected ? (
-            <BattleDetail battle={selected.normalized} />
-          ) : (
-            <div className="py-16 text-center text-sm text-[var(--text-muted)]">
-              Select a battle to inspect details.
-            </div>
-          )}
-        </div>
+            })}
+          </ul>
+        )}
       </div>
+
+      <Drawer
+        open={Boolean(selected)}
+        onClose={() => setSelectedId(null)}
+        title={
+          selected
+            ? `vs ${displayPlayerName(selected.normalized.opponent.name, selected.normalized.opponent.tag)}`
+            : "Battle"
+        }
+        description={
+          selected
+            ? `${formatDateTime(selected.normalized.battleTimeIso)} · ${formatBattleMode(selected.normalized.gameMode, selected.normalized.type)}`
+            : undefined
+        }
+        wide
+      >
+        {selected ? <BattleDetail battle={selected.normalized} /> : null}
+      </Drawer>
     </div>
   );
 }
 
 function BattleDetail({ battle }: { battle: NormalizedBattle }) {
   return (
-    <div className="space-y-5">
-      <div>
-        <div className="flex flex-wrap items-center gap-2">
-          <OutcomeBadge outcome={battle.outcome} />
-          <span className="text-sm text-[var(--text-muted)]">
-            {formatDateTime(battle.battleTimeIso)}
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center gap-2">
+        <OutcomeBadge outcome={battle.outcome} />
+        {battle.me.crowns != null && battle.opponent.crowns != null ? (
+          <span className="tabular text-sm font-semibold">
+            {battle.me.crowns}–{battle.opponent.crowns}
           </span>
-        </div>
-        <h3 className="mt-3 text-xl font-semibold tracking-tight">
-          vs {displayPlayerName(battle.opponent.name, battle.opponent.tag)}
-        </h3>
-        <div className="mt-2 space-y-1 text-sm text-[var(--text-muted)]">
-          <div>{battle.gameMode ?? battle.type}</div>
-          {battle.opponent.tag ? <div className="tabular">{battle.opponent.tag}</div> : null}
-          {battle.opponent.clanName ? <div>{battle.opponent.clanName}</div> : null}
-          {battle.leagueNumber != null ? <div>Ranked league {battle.leagueNumber}</div> : null}
-        </div>
+        ) : null}
+        {battle.arena ? (
+          <span className="text-sm text-[var(--text-muted)]">
+            {battle.arena}
+          </span>
+        ) : null}
       </div>
 
-      <div className="grid grid-cols-3 gap-3">
-        <Metric label="Crowns" value={`${battle.me.crowns ?? "—"}–${battle.opponent.crowns ?? "—"}`} />
-        <Metric
-          label="Elixir leaked"
-          value={
-            battle.me.elixirLeaked == null ? "—" : battle.me.elixirLeaked.toFixed(1)
-          }
-        />
-        <Metric
-          label="Δ rating"
-          value={
-            battle.me.trophyChange == null
-              ? "—"
-              : `${battle.me.trophyChange > 0 ? "+" : ""}${battle.me.trophyChange}`
-          }
-        />
-      </div>
-
-      <div>
-        <div className="mb-2 text-[11px] tracking-[0.14em] text-[var(--text-faint)] uppercase">
+      <div className="space-y-3">
+        <div className="text-[11px] font-medium tracking-[0.12em] text-[var(--text-faint)] uppercase">
           Your deck
         </div>
         <DeckStrip cards={battle.me.cards} size="md" />
-        <div className="mt-2 text-sm text-[var(--text-muted)]">
-          {battle.me.archetype ?? "Archetype not inferred"}
-          {battle.me.towerTroop ? ` · ${battle.me.towerTroop}` : ""}
-          {battle.me.averageElixir != null ? ` · ${battle.me.averageElixir} elixir` : ""}
+        <div className="text-xs text-[var(--text-muted)]">
+          {[
+            battle.me.archetype,
+            battle.me.averageElixir != null
+              ? `${battle.me.averageElixir} elixir`
+              : null,
+            battle.me.towerTroop,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
         </div>
       </div>
 
-      <div>
-        <div className="mb-2 text-[11px] tracking-[0.14em] text-[var(--text-faint)] uppercase">
+      <div className="space-y-3">
+        <div className="text-[11px] font-medium tracking-[0.12em] text-[var(--text-faint)] uppercase">
           Opponent deck
         </div>
         <DeckStrip cards={battle.opponent.cards} size="md" />
-        <div className="mt-2 text-sm text-[var(--text-muted)]">
-          {battle.opponent.archetype ?? "Archetype not inferred"}
-          {battle.opponent.towerTroop ? ` · ${battle.opponent.towerTroop}` : ""}
+        <div className="text-xs text-[var(--text-muted)]">
+          {[
+            battle.opponent.archetype,
+            battle.opponent.averageElixir != null
+              ? `${battle.opponent.averageElixir} elixir`
+              : null,
+            battle.opponent.towerTroop,
+            battle.opponent.clanName,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
         </div>
       </div>
+
+      <dl className="grid grid-cols-2 gap-3 text-sm">
+        <Detail term="Type" value={formatBattleMode(null, battle.type)} />
+        <Detail
+          term="Mode"
+          value={battle.gameMode ? formatBattleMode(battle.gameMode) : "—"}
+        />
+        <Detail
+          term="League"
+          value={
+            battle.leagueNumber != null ? String(battle.leagueNumber) : "—"
+          }
+        />
+        <Detail
+          term="Trophy Δ"
+          value={
+            battle.me.trophyChange != null
+              ? `${battle.me.trophyChange > 0 ? "+" : ""}${battle.me.trophyChange}`
+              : "—"
+          }
+        />
+      </dl>
     </div>
   );
 }
 
-function Metric({ label, value }: { label: string; value: string }) {
+function Detail({ term, value }: { term: string; value: string }) {
   return (
-    <div className="surface-soft px-3 py-3">
-      <div className="text-[10px] tracking-[0.14em] text-[var(--text-faint)] uppercase">{label}</div>
-      <div className="mt-1 tabular text-sm font-semibold">{value}</div>
+    <div className="rounded-[10px] border border-[var(--border)] bg-[var(--bg-soft)] px-3 py-2">
+      <dt className="text-[10px] tracking-[0.12em] text-[var(--text-faint)] uppercase">
+        {term}
+      </dt>
+      <dd className="mt-1 font-medium">{value}</dd>
     </div>
+  );
+}
+
+function FilterSelect({
+  label,
+  value,
+  onChange,
+  options,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: Array<{ value: string; label: string }>;
+}) {
+  return (
+    <label className="block">
+      <span className="mb-1.5 block text-[11px] font-medium tracking-[0.12em] text-[var(--text-faint)] uppercase">
+        {label}
+      </span>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="h-10 w-full rounded-[10px] border border-[var(--border)] bg-[var(--bg)] px-3 text-sm outline-none transition-colors focus:border-[var(--border-strong)]"
+      >
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }

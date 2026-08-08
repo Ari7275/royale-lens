@@ -1,34 +1,46 @@
+import { CardIcon, CardIconFromNormalized } from "@/components/cards/card-icon";
 import type { NormalizedDeckCard } from "@/lib/types/dashboard";
-import { CardIcon, CardIconFromNormalized } from "./card-icon";
 import { cn } from "@/lib/utils";
+
+type Size = "xs" | "sm" | "md" | "lg";
+
+const GAP: Record<Size, string> = {
+  xs: "gap-0.5",
+  sm: "gap-1",
+  md: "gap-1.5",
+  lg: "gap-2",
+};
 
 export function DeckStrip({
   cards,
   names,
   imageByName,
   size = "md",
+  markCurrent = false,
   className,
-  markCurrent,
 }: {
   cards?: NormalizedDeckCard[];
   names?: string[];
-  imageByName?: (name: string) => string | null;
-  size?: "sm" | "md" | "lg";
-  className?: string;
+  imageByName?: (name: string) => string | null | undefined;
+  size?: Size;
   markCurrent?: boolean;
+  className?: string;
 }) {
   return (
-    <div className={cn("flex flex-wrap items-center gap-1.5", className)}>
-      {markCurrent ? (
-        <span className="mr-1 rounded-full border border-[rgba(212,165,116,0.35)] bg-[var(--gold-soft)] px-2 py-0.5 text-[10px] font-semibold tracking-[0.14em] text-[var(--gold)] uppercase">
-          Current
-        </span>
-      ) : null}
-      {cards?.length
-        ? cards.map((card, index) => (
-            <CardIconFromNormalized key={`${card.name}-${index}`} card={card} size={size} />
-          ))
-        : names?.map((name, index) => (
+    <div className={cn("inline-flex shrink-0 items-center gap-1.5", className)}>
+      <div
+        className={cn("grid shrink-0", GAP[size])}
+        style={{ gridTemplateColumns: "repeat(4, max-content)" }}
+      >
+        {cards?.map((card, index) => (
+          <CardIconFromNormalized
+            key={`${card.name}-${index}`}
+            card={card}
+            size={size}
+          />
+        ))}
+        {!cards &&
+          names?.map((name, index) => (
             <CardIcon
               key={`${name}-${index}`}
               name={name}
@@ -36,6 +48,12 @@ export function DeckStrip({
               size={size}
             />
           ))}
+      </div>
+      {markCurrent ? (
+        <span className="mx-4 rounded-md bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] font-medium tracking-wide text-[var(--accent-text)] uppercase">
+          Current
+        </span>
+      ) : null}
     </div>
   );
 }

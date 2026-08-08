@@ -1,8 +1,8 @@
-import type { ClashRoyaleClient } from "../api/client.js";
-import { fetchCards } from "../api/endpoints.js";
-import { loadCardsFile, upsertCardCatalog } from "../db/repos/cards.js";
-import { finishSyncRun, startSyncRun } from "../db/repos/sync-runs.js";
-import type { CardsFile } from "../types/storage.js";
+import type { ClashRoyaleClient } from "../api/client";
+import { fetchCards } from "../api/endpoints";
+import { loadCardsFile, upsertCardCatalog } from "../db/repos/cards";
+import { finishSyncRun, startSyncRun } from "../db/repos/sync-runs";
+import type { CardsFile } from "../types/storage";
 
 export async function syncCards(
   client: ClashRoyaleClient,

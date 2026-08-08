@@ -1,12 +1,12 @@
-import { buildPersonalAnalytics } from "../analytics/personal.js";
-import { closeDb } from "../db/client.js";
-import { saveAnalyticsSnapshot } from "../db/repos/analytics.js";
-import { loadBattlesFile } from "../db/repos/battles.js";
-import { loadCardsFile } from "../db/repos/cards.js";
-import { loadLatestContextFile } from "../db/repos/context.js";
-import { loadLatestMetaFile } from "../db/repos/meta.js";
-import { getPrimaryPlayer, loadPlayerFile } from "../db/repos/players.js";
-import { finishSyncRun, startSyncRun } from "../db/repos/sync-runs.js";
+import { buildPersonalAnalytics } from "../analytics/personal";
+import { closeDb } from "../db/client";
+import { saveAnalyticsSnapshot } from "../db/repos/analytics";
+import { loadBattlesFile } from "../db/repos/battles";
+import { loadCardsFile } from "../db/repos/cards";
+import { loadLatestContextFile } from "../db/repos/context";
+import { loadLatestMetaFile } from "../db/repos/meta";
+import { getPrimaryPlayer, loadPlayerFile } from "../db/repos/players";
+import { finishSyncRun, startSyncRun } from "../db/repos/sync-runs";
 import type {
   BattlesFile,
   CardsFile,
@@ -14,14 +14,14 @@ import type {
   MetaFile,
   PersonalAnalytics,
   PlayerFile,
-} from "../types/storage.js";
-import type { ApiCardRef } from "../types/api.js";
-import { normalizeBattle } from "../utils/battle-normalize.js";
-import { averageElixir, cardLabel, inferArchetype, normalizeDeckCards } from "../utils/deck.js";
-import { writeTextFile } from "../utils/json-store.js";
-import { DATA_FILES } from "../utils/paths.js";
-import { buildPlayerSummary } from "../utils/player-summary.js";
-import { formatRankedProgress } from "../utils/ranked.js";
+} from "../types/storage";
+import type { ApiCardRef } from "../types/api";
+import { normalizeBattle } from "../utils/battle-normalize";
+import { averageElixir, cardLabel, inferArchetype, normalizeDeckCards } from "../utils/deck";
+import { writeTextFile } from "../utils/json-store";
+import { DATA_FILES } from "../utils/paths";
+import { buildPlayerSummary } from "../utils/player-summary";
+import { formatRankedProgress } from "../utils/ranked";
 
 function pct(rate: number | null): string {
   if (rate == null) return "n/a";

@@ -1,8 +1,8 @@
 import { and, desc, eq, ne } from "drizzle-orm";
-import type { PlayerFile, PlayerSummary } from "../../types/storage.js";
-import type { Player } from "../../types/api.js";
-import { getDb } from "../client.js";
-import { playerSnapshots, players } from "../schema.js";
+import type { PlayerFile, PlayerSummary } from "../../types/storage";
+import type { Player } from "../../types/api";
+import { getDb } from "../client";
+import { playerSnapshots, players } from "../schema";
 
 export async function upsertPlayer(
   playerFile: PlayerFile,

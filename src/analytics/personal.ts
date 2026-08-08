@@ -1,7 +1,7 @@
-import type { BattlesFile, PerformanceTally, PersonalAnalytics } from "../types/storage.js";
-import { normalizeBattle } from "../utils/battle-normalize.js";
-import { formatCoveragePeriod } from "../utils/dates.js";
-import { resolveBattleOutcome, type BattleOutcome } from "../utils/outcome.js";
+import type { BattlesFile, PerformanceTally, PersonalAnalytics } from "../types/storage";
+import { normalizeBattle } from "../utils/battle-normalize";
+import { formatCoveragePeriod } from "../utils/dates";
+import { resolveBattleOutcome, type BattleOutcome } from "../utils/outcome";
 
 const RECENT_WINDOW = 25;
 const ROLLING_WINDOW = 10;
