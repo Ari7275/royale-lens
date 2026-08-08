@@ -3,45 +3,76 @@ import { fetchBattleLog } from "../api/endpoints.js";
 import type { AppConfig } from "../config.js";
 import type { BattlesFile, StoredBattle } from "../types/storage.js";
 import { createBattleId } from "../utils/battle-id.js";
+import { normalizeBattle } from "../utils/battle-normalize.js";
 import { parseApiDate, toIso } from "../utils/dates.js";
 import { readJsonFile, writeJsonFile } from "../utils/json-store.js";
 import { DATA_FILES } from "../utils/paths.js";
+
+function toStoredBattle(
+  battle: Parameters<typeof normalizeBattle>[0],
+  firstSeenAt: string,
+): StoredBattle {
+  const battleTimeIso = toIso(parseApiDate(battle.battleTime));
+  const id = createBattleId(battle);
+  return {
+    id,
+    battleTime: battle.battleTime,
+    battleTimeIso,
+    firstSeenAt,
+    raw: battle,
+    normalized: normalizeBattle(battle, { id, battleTimeIso }),
+  };
+}
+
+/** Re-normalize all battles from raw (safe after analytics/schema upgrades). */
+export function rehydrateBattles(file: BattlesFile): BattlesFile {
+  return {
+    ...file,
+    battles: file.battles.map((stored) => ({
+      ...stored,
+      normalized:
+        stored.normalized ??
+        normalizeBattle(stored.raw, {
+          id: stored.id,
+          battleTimeIso: stored.battleTimeIso,
+        }),
+    })),
+  };
+}
 
 export async function syncBattles(
   client: ClashRoyaleClient,
   config: AppConfig,
 ): Promise<BattlesFile> {
   console.log(`Fetching battle log for ${config.CR_PLAYER_TAG}...`);
-  const latest = await fetchBattleLog(client, config.CR_PLAYER_TAG);
-
-  const existing = (await readJsonFile<BattlesFile>(DATA_FILES.battles)) ?? {
-    playerTag: config.CR_PLAYER_TAG,
-    updatedAt: new Date(0).toISOString(),
-    battleCount: 0,
-    battles: [],
-  };
-
+  const remote = await fetchBattleLog(client, config.CR_PLAYER_TAG);
+  const existing = await readJsonFile<BattlesFile>(DATA_FILES.battles);
   const byId = new Map<string, StoredBattle>();
-  for (const battle of existing.battles) {
-    byId.set(battle.id, battle);
+
+  if (existing?.battles?.length) {
+    for (const battle of rehydrateBattles(existing).battles) {
+      byId.set(battle.id, battle);
+    }
   }
 
   const now = new Date().toISOString();
   let added = 0;
-
-  for (const raw of latest) {
-    const id = createBattleId(raw);
+  for (const battle of remote) {
+    const id = createBattleId(battle);
     if (byId.has(id)) {
+      // Refresh normalized view from latest raw shape if already stored.
+      const prev = byId.get(id)!;
+      byId.set(id, {
+        ...prev,
+        raw: battle,
+        normalized: normalizeBattle(battle, {
+          id: prev.id,
+          battleTimeIso: prev.battleTimeIso,
+        }),
+      });
       continue;
     }
-    const battleTimeIso = toIso(parseApiDate(raw.battleTime));
-    byId.set(id, {
-      id,
-      battleTime: raw.battleTime,
-      battleTimeIso,
-      firstSeenAt: now,
-      raw,
-    });
+    byId.set(id, toStoredBattle(battle, now));
     added += 1;
   }
 
@@ -58,7 +89,7 @@ export async function syncBattles(
 
   await writeJsonFile(DATA_FILES.battles, file);
   console.log(
-    `Battle store: +${added} new, ${battles.length} total (API returned ${latest.length}) → ${DATA_FILES.battles}`,
+    `Saved battles (added ${added}, total ${battles.length}) → ${DATA_FILES.battles}`,
   );
   return file;
 }

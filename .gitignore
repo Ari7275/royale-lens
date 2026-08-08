@@ -6,3 +6,10 @@ dist/
 data/*.json
 data/*.md
 !data/.gitkeep
+
+# Next.js
+.next/
+out/
+next-env.d.ts
+tsconfig.tsbuildinfo
+*.tsbuildinfo

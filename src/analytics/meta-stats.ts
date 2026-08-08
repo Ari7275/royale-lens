@@ -1,4 +1,10 @@
-import { inferArchetype, normalizeDeckCards } from "../utils/deck.js";
+import {
+  averageElixir,
+  deckIdentityKey,
+  deckKey,
+  inferArchetype,
+  normalizeDeckCards,
+} from "../utils/deck.js";
 import type { MetaDerived, SampledMetaPlayer } from "../types/storage.js";
 
 export function deriveMetaStats(
@@ -7,27 +13,50 @@ export function deriveMetaStats(
 ): MetaDerived {
   const sampleSizeFetched = sampledPlayers.length;
   const cardCounts = new Map<string, number>();
-  const deckCounts = new Map<string, { cards: string[]; count: number; archetype: string | null }>();
+  const troopCounts = new Map<string, number>();
+  const deckCounts = new Map<
+    string,
+    {
+      deckKey: string;
+      cards: string[];
+      towerTroop: string | null;
+      count: number;
+      archetype: string | null;
+    }
+  >();
   const archetypeCounts = new Map<string, number>();
 
   for (const player of sampledPlayers) {
     const cards = normalizeDeckCards(player.currentDeck);
+    const troop = player.currentDeckSupportCards?.[0]?.name ?? null;
+    const identity = player.deckIdentityKey || deckIdentityKey(player.currentDeck, player.currentDeckSupportCards);
+    const key = player.deckKey || deckKey(player.currentDeck);
+    const archetype = player.archetype ?? inferArchetype(cards);
+
     for (const name of cards) {
       cardCounts.set(name, (cardCounts.get(name) ?? 0) + 1);
     }
+    if (troop) {
+      troopCounts.set(troop, (troopCounts.get(troop) ?? 0) + 1);
+    }
 
-    if (cards.length > 0) {
-      const key = cards.join(" | ");
-      const archetype = inferArchetype(cards);
-      const existing = deckCounts.get(key);
+    if (identity) {
+      const existing = deckCounts.get(identity);
       if (existing) {
         existing.count += 1;
       } else {
-        deckCounts.set(key, { cards, count: 1, archetype });
+        deckCounts.set(identity, {
+          deckKey: key,
+          cards,
+          towerTroop: troop,
+          count: 1,
+          archetype,
+        });
       }
-      if (archetype) {
-        archetypeCounts.set(archetype, (archetypeCounts.get(archetype) ?? 0) + 1);
-      }
+    }
+
+    if (archetype) {
+      archetypeCounts.set(archetype, (archetypeCounts.get(archetype) ?? 0) + 1);
     }
   }
 
@@ -39,14 +68,20 @@ export function deriveMetaStats(
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 
   const commonlyUsedDecks = [...deckCounts.entries()]
-    .map(([key, value]) => ({
-      deckKey: key,
+    .map(([identity, value]) => ({
+      deckKey: value.deckKey,
+      deckIdentityKey: identity,
       cards: value.cards,
+      towerTroop: value.towerTroop,
       count: value.count,
       usageRate: rate(value.count),
       archetypeCandidate: value.archetype,
     }))
-    .sort((a, b) => b.count - a.count || a.deckKey.localeCompare(b.deckKey));
+    .sort((a, b) => b.count - a.count || a.deckIdentityKey.localeCompare(b.deckIdentityKey));
+
+  const commonlyUsedTowerTroops = [...troopCounts.entries()]
+    .map(([name, count]) => ({ name, count, usageRate: rate(count) }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 
   const archetypeCandidates = [...archetypeCounts.entries()]
     .map(([archetype, count]) => ({
@@ -61,7 +96,24 @@ export function deriveMetaStats(
     sampleSizeFetched,
     commonlyUsedCards,
     commonlyUsedDecks,
+    commonlyUsedTowerTroops,
     archetypeCandidates,
     cardUsageAmongSample: commonlyUsedCards,
+  };
+}
+
+export function enrichSampledPlayer(
+  base: Omit<SampledMetaPlayer, "deckKey" | "deckIdentityKey" | "archetype" | "averageElixir"> & {
+    currentDeck: SampledMetaPlayer["currentDeck"];
+    currentDeckSupportCards: SampledMetaPlayer["currentDeckSupportCards"];
+  },
+): SampledMetaPlayer {
+  const cards = normalizeDeckCards(base.currentDeck);
+  return {
+    ...base,
+    deckKey: deckKey(base.currentDeck),
+    deckIdentityKey: deckIdentityKey(base.currentDeck, base.currentDeckSupportCards),
+    archetype: inferArchetype(cards),
+    averageElixir: averageElixir(base.currentDeck),
   };
 }

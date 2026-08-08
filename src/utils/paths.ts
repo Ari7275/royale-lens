@@ -10,6 +10,8 @@ export const DATA_FILES = {
   battles: path.join(DATA_DIR, "battles.json"),
   cards: path.join(DATA_DIR, "cards.json"),
   meta: path.join(DATA_DIR, "meta.json"),
+  context: path.join(DATA_DIR, "context.json"),
   analytics: path.join(DATA_DIR, "analytics.json"),
   coachContext: path.join(DATA_DIR, "coach-context.md"),
+  limitations: path.join(DATA_DIR, "API_LIMITATIONS.md"),
 } as const;

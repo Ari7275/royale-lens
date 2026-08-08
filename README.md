@@ -1,35 +1,25 @@
-# clash-coach-data
+# RoyaleLens — Clash Royale collector + local analytics dashboard
 
-Small TypeScript Node.js collector for **Clash Royale** data.
+Local TypeScript collector for the official Clash Royale API, plus a premium Next.js analytics dashboard that reads the synced JSON files.
 
-This project is **not** a UI or coaching app. It only:
+This project:
 
 1. Pulls data from the official Supercell Clash Royale API
 2. Persists raw + derived JSON under `data/`
 3. Generates `data/coach-context.md` for an external AI coaching project
+4. Serves a local dashboard (`npm run dev`) that visualizes the same dataset
 
 Official docs: [developer.clashroyale.com](https://developer.clashroyale.com/)  
 Base API: `https://api.clashroyale.com/v1`
 
-## 1. Create a Clash Royale developer API key
+## Setup
 
-1. Go to [https://developer.clashroyale.com/](https://developer.clashroyale.com/)
-2. Register / log in
-3. Open **My Account**
-4. Create a new key
-5. Add the **public IP address** of the machine that will call the API  
-   Keys are IP-restricted. Requests from other IPs return `403 accessDenied`.
-6. Copy the generated token
-
-Scopes needed for this collector: normal `royale` read access (player, battlelog, cards, rankings).
-
-## 2. Configure `.env`
+1. Create an API key at [developer.clashroyale.com](https://developer.clashroyale.com/) (IP-restricted)
+2. Copy env:
 
 ```bash
 cp .env.example .env
 ```
-
-Fill in:
 
 ```env
 CR_API_TOKEN=your_token_here
@@ -37,101 +27,73 @@ CR_PLAYER_TAG="#YOURTAG"
 CR_API_BASE_URL=https://api.clashroyale.com/v1
 META_PLAYER_SAMPLE_SIZE=100
 META_CONCURRENCY=5
+META_LEADERBOARD_SOURCE=pathOfLegend
 ```
-
-Notes:
-
-- Quote the player tag. Unquoted `#...` values are treated as comments by dotenv.
-- Keep the `#` in the player tag (or omit it; the collector normalizes either form)
-- `.env` is gitignored — never commit tokens
-- `META_PLAYER_SAMPLE_SIZE` controls how many top leaderboard players get profile/deck fetches
-- `META_CONCURRENCY` limits concurrent profile requests during meta sampling
-
-## 3. Install and run
 
 Requires Node.js 20+.
 
 ```bash
 npm install
+```
+
+## Workflows
+
+### Sync (on demand)
+
+```bash
 npm run sync
 ```
+
+Or use **Run sync** in the dashboard sidebar / System page. That runs the same collector locally — there is still no cron, schedule, or background auto-sync.
 
 Useful scripts:
 
 | Script | What it does |
 | --- | --- |
-| `npm run sync` | Full collect: player, battles, cards, meta, then rebuild coaching context |
-| `npm run sync:player` | Refresh `data/player.json` only |
-| `npm run sync:battles` | Fetch recent battle log and merge into historical `data/battles.json` |
-| `npm run sync:meta` | Refresh leaderboard sample + derived meta stats |
-| `npm run build:context` | Rebuild `data/analytics.json` + `data/coach-context.md` from local files (no API calls) |
-| `npm run typecheck` | TypeScript check |
+| `npm run sync` | Full collect: player, battles, cards, context extras, meta, analytics, coaching context |
+| `npm run sync:player` | Refresh `data/player.json` |
+| `npm run sync:battles` | Merge recent battle log into historical `data/battles.json` |
+| `npm run sync:cards` | Refresh card catalog + image index |
+| `npm run sync:context` | Chests, events, clan/river race, side leaderboards |
+| `npm run sync:meta` | Lean Ranked/PoL top-player sample + derived meta |
+| `npm run build:context` | Rebuild analytics + `coach-context.md` from local files (no API) |
 
-## 4. Generated files
+### Dashboard
 
-All outputs live in `data/`:
+```bash
+npm run sync   # when you want fresh data
+npm run dev    # http://localhost:3000
+```
+
+Routes:
+
+- `/` Overview
+- `/battles` Searchable battle history
+- `/decks` Deck performance
+- `/matchups` Opponent cards / decks / archetypes
+- `/progress` Trends over stored history
+- `/meta` Local top-player sample
+- `/system` Sync diagnostics
+
+## Generated files
 
 | File | Contents |
 | --- | --- |
-| `player.json` | Full raw player profile from `GET /players/{playerTag}` plus sync metadata |
-| `battles.json` | Historical battle database. Each sync merges new battles from `GET /players/{playerTag}/battlelog`. Old battles are never deleted. Duplicates are prevented with a deterministic battle id. |
-| `cards.json` | Raw card catalog from `GET /cards` (`items` + `supportItems`) |
-| `meta.json` | Raw global leaderboard, sampled top-player profiles/decks, and derived card/deck/archetype usage stats |
-| `analytics.json` | Personal coaching metrics computed from stored battles |
-| `coach-context.md` | Main LLM-facing Markdown summary (facts only, no coaching opinions) |
+| `player.json` | Raw profile + dashboard `summary` |
+| `battles.json` | Historical battles with `raw` + `normalized` views |
+| `cards.json` | Catalog + `index` for image/name lookups |
+| `context.json` | Chests, events, clan, side leaderboards |
+| `meta.json` | Lean top-player sample + derived usage stats |
+| `analytics.json` | Personal analytics for the dashboard |
+| `coach-context.md` | Factual AI coaching context |
+| `API_LIMITATIONS.md` | Documented official API constraints |
 
-### Battle identity
+## Design notes
 
-Battles are keyed by a stable hash of:
+- Card levels are ignored in analytics and never shown in the UI
+- Meta sampling prefers Ranked / Path of Legend leaderboards
+- Meta samples store decks only (not full card collections) to stay lean
+- Archetypes are heuristic inferences, not official labels
+- Absolute Ranked rating history is often unavailable from the battle log
 
-- `battleTime`
-- battle `type`
-- `gameMode` id/name
-- sorted participant tags
-
-### Meta sampling
-
-1. Fetch `GET /locations/global/rankings/players?limit=N`
-2. If empty (can happen early in a season), fall back to `GET /locations/global/pathoflegend/players?limit=N`
-3. Fetch profiles for up to `META_PLAYER_SAMPLE_SIZE` players with concurrency + retries
-4. Derive:
-   - commonly used cards
-   - commonly used exact decks
-   - archetype candidates when a clear win-condition card is present
-   - card usage rates among the sample
-
-No invented global stats beyond what the fetched sample supports.
-
-## 5. Known API limitations
-
-- **Battle logs are short-lived.** `/players/{tag}/battlelog` returns roughly the last 25–40 battles as a bare JSON array. There is no official full-history endpoint. This project therefore maintains its own append-only store.
-- **IP-locked tokens.** Keys only work from the IPs registered in the developer portal.
-- **Aggressive rate limiting.** Excessive requests can yield `429` or sometimes `403 accessDenied`. The client retries on `429`/`5xx`, honors `Retry-After`, and spaces requests.
-- **Optional fields are often omitted**, not returned as `null` (e.g. `clan`, `leagueStatistics`).
-- **No explicit winner field** on battles. Outcome is inferred from `boatBattleWon`, then `trophyChange`, then crowns.
-- **Global trophy rankings can be empty** early in a season; Path of Legend rankings are usually populated.
-- **Season trophy ranking endpoints** have historically been unreliable; this collector does not depend on them.
-- **Archetype labels are heuristic**, based only on recognizable win-condition cards in decks. If inference is unclear, no archetype is claimed.
-- **Card upgrade copy requirements** are not provided by the API.
-
-## Project layout
-
-```text
-src/
-  api/          HTTP client + endpoint helpers
-  analytics/    Personal + meta derived stats
-  context/      coach-context.md generator
-  sync/         player / battles / cards / meta sync steps
-  types/        Zod schemas + storage types
-  utils/        filesystem, decks, battle ids, concurrency
-  cli.ts        npm script entrypoint
-  config.ts     env loading
-data/           generated outputs (gitignored except .gitkeep)
-```
-
-Adding another endpoint later is usually:
-
-1. Add a helper in `src/api/endpoints.ts`
-2. Add a sync module under `src/sync/`
-3. Wire it into `src/cli.ts`
-4. Optionally surface summarized facts in `src/context/coach-context.ts`
+See `data/API_LIMITATIONS.md` after sync for the current limitation list.

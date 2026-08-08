@@ -1,26 +1,46 @@
 {
-  "name": "clash-coach-data",
+  "name": "royale-lens",
   "version": "1.0.0",
-  "description": "Clash Royale data collector that generates clean source files for AI coaching",
+  "description": "RoyaleLens — Clash Royale data collector with a local analytics dashboard",
   "private": true,
   "type": "module",
   "scripts": {
+    "dev": "next dev --turbopack",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
     "sync": "tsx src/cli.ts sync",
     "sync:player": "tsx src/cli.ts sync:player",
     "sync:battles": "tsx src/cli.ts sync:battles",
+    "sync:cards": "tsx src/cli.ts sync:cards",
+    "sync:context": "tsx src/cli.ts sync:context",
     "sync:meta": "tsx src/cli.ts sync:meta",
     "build:context": "tsx src/cli.ts build:context",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc -p tsconfig.collector.json --noEmit",
+    "typecheck:dashboard": "tsc --noEmit"
   },
   "engines": {
     "node": ">=20"
   },
   "dependencies": {
+    "clsx": "^2.1.1",
     "dotenv": "^16.6.1",
+    "next": "^15.5.7",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "recharts": "^2.15.4",
+    "tailwind-merge": "^3.3.1",
     "zod": "^3.25.76"
   },
   "devDependencies": {
+    "@eslint/eslintrc": "^3",
+    "@tailwindcss/postcss": "^4",
     "@types/node": "^22.17.0",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "15.5.2",
+    "tailwindcss": "^4",
     "tsx": "^4.20.3",
     "typescript": "^5.9.2"
   }

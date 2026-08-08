@@ -2,14 +2,18 @@ import { buildPersonalAnalytics } from "../analytics/personal.js";
 import type {
   BattlesFile,
   CardsFile,
+  ContextFile,
   MetaFile,
   PersonalAnalytics,
   PlayerFile,
 } from "../types/storage.js";
 import type { ApiCardRef } from "../types/api.js";
+import { normalizeBattle } from "../utils/battle-normalize.js";
 import { averageElixir, cardLabel, inferArchetype, normalizeDeckCards } from "../utils/deck.js";
 import { readJsonFile, writeJsonFile, writeTextFile } from "../utils/json-store.js";
 import { DATA_FILES } from "../utils/paths.js";
+import { buildPlayerSummary } from "../utils/player-summary.js";
+import { formatRankedProgress } from "../utils/ranked.js";
 
 function pct(rate: number | null): string {
   if (rate == null) return "n/a";
@@ -39,26 +43,60 @@ function topN<T>(items: T[], n: number): T[] {
   return items.slice(0, n);
 }
 
+function ensureBattlesNormalized(battles: BattlesFile): BattlesFile {
+  return {
+    ...battles,
+    battles: battles.battles.map((stored) => ({
+      ...stored,
+      normalized:
+        stored.normalized ??
+        normalizeBattle(stored.raw, {
+          id: stored.id,
+          battleTimeIso: stored.battleTimeIso,
+        }),
+    })),
+  };
+}
+
+function ensurePlayerSummary(player: PlayerFile): PlayerFile {
+  if (player.summary) return player;
+  return {
+    ...player,
+    summary: buildPlayerSummary(player.raw),
+  };
+}
+
 export async function buildCoachContext(): Promise<{
   analytics: PersonalAnalytics;
   markdownPath: string;
 }> {
-  const player = await readJsonFile<PlayerFile>(DATA_FILES.player);
-  const battles = await readJsonFile<BattlesFile>(DATA_FILES.battles);
+  const playerRaw = await readJsonFile<PlayerFile>(DATA_FILES.player);
+  const battlesRaw = await readJsonFile<BattlesFile>(DATA_FILES.battles);
   const cards = await readJsonFile<CardsFile>(DATA_FILES.cards);
   const meta = await readJsonFile<MetaFile>(DATA_FILES.meta);
+  const context = await readJsonFile<ContextFile>(DATA_FILES.context);
 
-  if (!player) {
+  if (!playerRaw) {
     throw new Error("Missing data/player.json — run npm run sync:player (or npm run sync) first");
   }
-  if (!battles) {
+  if (!battlesRaw) {
     throw new Error("Missing data/battles.json — run npm run sync:battles (or npm run sync) first");
   }
 
-  const analytics = buildPersonalAnalytics(battles);
+  const player = ensurePlayerSummary(playerRaw);
+  const battles = ensureBattlesNormalized(battlesRaw);
+
+  // Persist upgraded shapes when regenerating from local data only.
+  await writeJsonFile(DATA_FILES.player, player);
+  await writeJsonFile(DATA_FILES.battles, battles);
+
+  const analytics = buildPersonalAnalytics(battles, {
+    apiCurrentWinLoseStreak: player.summary.currentWinLoseStreak,
+  });
   await writeJsonFile(DATA_FILES.analytics, analytics);
 
   const raw = player.raw;
+  const summary = player.summary;
   const currentDeckCards = normalizeDeckCards(raw.currentDeck);
   const currentArchetype = inferArchetype(currentDeckCards);
   const avgElixir = averageElixir(raw.currentDeck);
@@ -67,8 +105,7 @@ export async function buildCoachContext(): Promise<{
   const collectionCount = raw.cards?.length ?? 0;
   const supportCount = raw.supportCards?.length ?? 0;
   const catalogCount = (cards?.raw.items.length ?? 0) + (cards?.raw.supportItems.length ?? 0);
-
-  const deckChanges = analytics.deckChangesOverTime.filter((entry) => entry.changedFromPrevious);
+  const deckChanges = analytics.deckUsageOverTime.filter((entry) => entry.changedFromPrevious);
 
   const lines: string[] = [];
   lines.push("# Clash Royale Coaching Context");
@@ -80,26 +117,32 @@ export async function buildCoachContext(): Promise<{
 
   lines.push("# Player");
   lines.push("");
-  lines.push(`- Tag: \`${raw.tag}\``);
-  lines.push(`- Name: ${raw.name ?? "unknown"}`);
-  if (raw.clan) {
-    lines.push(`- Clan: ${raw.clan.name ?? "unknown"} (\`${raw.clan.tag ?? "?"}\`)`);
+  lines.push(`- Tag: \`${summary.tag}\``);
+  lines.push(`- Name: ${summary.name ?? "unknown"}`);
+  if (summary.clan) {
+    lines.push(`- Clan: ${summary.clan.name ?? "unknown"} (\`${summary.clan.tag ?? "?"}\`)`);
   } else {
     lines.push("- Clan: none");
   }
-  lines.push(`- Arena: ${raw.arena?.name ?? "unknown"}`);
-  lines.push(`- Trophies: ${raw.trophies ?? "unknown"} (best: ${raw.bestTrophies ?? "unknown"})`);
+  lines.push(`- Arena: ${summary.arena ?? "unknown"}`);
   lines.push(
-    `- Lifetime (API profile): wins=${raw.wins ?? "n/a"}, losses=${raw.losses ?? "n/a"}, battles=${raw.battleCount ?? "n/a"}, threeCrownWins=${raw.threeCrownWins ?? "n/a"}`,
+    `- Profile trophies: ${summary.trophies ?? "unknown"} (best: ${summary.bestTrophies ?? "unknown"})`,
   );
-  if (raw.currentFavouriteCard) {
-    lines.push(`- Favourite card: ${cardLabel(raw.currentFavouriteCard)}`);
+  lines.push(
+    `- Lifetime (API profile): wins=${summary.wins ?? "n/a"}, losses=${summary.losses ?? "n/a"}, battles=${summary.battleCount ?? "n/a"}, threeCrownWins=${summary.threeCrownWins ?? "n/a"}`,
+  );
+  if (summary.currentWinLoseStreak != null) {
+    lines.push(`- API currentWinLoseStreak: ${summary.currentWinLoseStreak}`);
   }
-  if (raw.currentPathOfLegendSeasonResult) {
-    const pol = raw.currentPathOfLegendSeasonResult;
-    lines.push(
-      `- Path of Legend (current season): league=${pol.leagueNumber ?? "n/a"}, trophies=${pol.trophies ?? "n/a"}, rank=${pol.rank ?? "n/a"}`,
-    );
+  lines.push(
+    `- Derived streak from stored battles: ${analytics.streak.current.kind} x${analytics.streak.current.length}`,
+  );
+  if (summary.favouriteCard) {
+    lines.push(`- Favourite card: ${summary.favouriteCard}`);
+  }
+  const polCurrent = formatRankedProgress(summary.pathOfLegend.current);
+  if (polCurrent) {
+    lines.push(`- Ranked / Path of Legend (current): ${polCurrent}`);
   }
   lines.push("");
 
@@ -149,39 +192,50 @@ export async function buildCoachContext(): Promise<{
 
   lines.push("# Current Progress");
   lines.push("");
-  lines.push(`- Current trophies: ${raw.trophies ?? "n/a"}`);
-  lines.push(`- Best trophies: ${raw.bestTrophies ?? "n/a"}`);
-  if (raw.leagueStatistics) {
-    lines.push("- League statistics (raw object keys present):");
-    lines.push("```json");
-    lines.push(JSON.stringify(raw.leagueStatistics, null, 2));
-    lines.push("```");
-  } else {
-    lines.push("- League statistics: not present on profile");
+  lines.push(`- Current profile trophies: ${summary.trophies ?? "n/a"}`);
+  lines.push(`- Best profile trophies: ${summary.bestTrophies ?? "n/a"}`);
+  lines.push(
+    `- Legacy trophy-road high score: ${summary.legacyTrophyRoadHighScore ?? "n/a"}`,
+  );
+  if (summary.pathOfLegend.best) {
+    lines.push(`- Best Ranked season: ${formatRankedProgress(summary.pathOfLegend.best)}`);
   }
-  if (raw.bestPathOfLegendSeasonResult) {
-    lines.push(
-      `- Best Path of Legend season: ${JSON.stringify(raw.bestPathOfLegendSeasonResult)}`,
-    );
+  if (summary.pathOfLegend.last) {
+    lines.push(`- Last Ranked season: ${formatRankedProgress(summary.pathOfLegend.last)}`);
   }
-  if (raw.lastPathOfLegendSeasonResult) {
-    lines.push(
-      `- Last Path of Legend season: ${JSON.stringify(raw.lastPathOfLegendSeasonResult)}`,
-    );
+  if (summary.sideModeProgress.length) {
+    lines.push("- Side-mode progress keys present:");
+    for (const mode of summary.sideModeProgress) {
+      lines.push(
+        `  - ${mode.key}: arena=${mode.arena ?? "n/a"}, trophies=${mode.trophies ?? "n/a"}, best=${mode.bestTrophies ?? "n/a"}`,
+      );
+    }
   }
   lines.push("");
 
   lines.push("# Recorded Battle History Summary");
   lines.push("");
   lines.push(
-    `IMPORTANT: This project only knows about **${analytics.totalRecordedGames} locally stored battles** covering **${analytics.coverage.period}**. The official API returns only a short recent battle log (~25–40 battles). Older history exists only if this collector synced while those battles were still in the API window.`,
+    `IMPORTANT: This project only knows about **${analytics.totalRecordedGames} locally stored battles** covering **${analytics.coverage.period}**. The official API returns only a short recent battle log (~30–40 battles). Older history exists only if this collector synced while those battles were still in the API window.`,
   );
   lines.push("");
   lines.push(`- Stored battles: ${analytics.totalRecordedGames}`);
-  lines.push(`- Wins / losses / draws / unknown: ${analytics.wins} / ${analytics.losses} / ${analytics.draws} / ${analytics.unknownOutcomes}`);
+  lines.push(
+    `- Wins / losses / draws / unknown: ${analytics.wins} / ${analytics.losses} / ${analytics.draws} / ${analytics.unknownOutcomes}`,
+  );
   lines.push(`- Win rate among decided games: ${pct(analytics.winRate)}`);
+  lines.push(
+    `- Competitive subset (PvP + pathOfLegend): ${analytics.competitivePerformance.games} games · WR ${pct(analytics.competitivePerformance.winRate)}`,
+  );
   lines.push(`- Earliest stored battle: ${analytics.coverage.earliestBattleTime ?? "n/a"}`);
   lines.push(`- Latest stored battle: ${analytics.coverage.latestBattleTime ?? "n/a"}`);
+  lines.push("");
+  lines.push("By battle type:");
+  for (const row of analytics.byBattleType) {
+    lines.push(
+      `- ${row.battleType}: ${row.games} games · W/L/D ${row.wins}/${row.losses}/${row.draws} · WR ${pct(row.winRate)}`,
+    );
+  }
   lines.push("");
   lines.push("By game mode:");
   if (analytics.byGameMode.length === 0) {
@@ -207,20 +261,24 @@ export async function buildCoachContext(): Promise<{
   lines.push(
     `- Long-term (all stored): W/L/D/U ${analytics.longTermPerformance.wins}/${analytics.longTermPerformance.losses}/${analytics.longTermPerformance.draws}/${analytics.longTermPerformance.unknownOutcomes} · WR ${pct(analytics.longTermPerformance.winRate)}`,
   );
+  lines.push(
+    `- Avg elixir leaked: overall ${analytics.elixirLeaked.averageOverall ?? "n/a"}, wins ${analytics.elixirLeaked.averageOnWins ?? "n/a"}, losses ${analytics.elixirLeaked.averageOnLosses ?? "n/a"}`,
+  );
   lines.push("");
-  if (analytics.trophyProgression.length) {
-    lines.push("Trophy/rating observations from battles that include startingTrophies:");
-    for (const point of topN([...analytics.trophyProgression].reverse(), 15)) {
+  if (analytics.rankedRatingDeltas.length) {
+    lines.push("Ranked battles that include trophyChange (often wins only):");
+    for (const point of topN([...analytics.rankedRatingDeltas].reverse(), 15)) {
       lines.push(
-        `- ${point.battleTime} · ${point.gameMode} · start ${point.startingTrophies}` +
-          (point.trophyChange == null
-            ? ""
-            : ` · Δ ${point.trophyChange >= 0 ? "+" : ""}${point.trophyChange}` +
-              (point.endingTrophies == null ? "" : ` · end ${point.endingTrophies}`)),
+        `- ${point.battleTime} · Δ ${point.trophyChange >= 0 ? "+" : ""}${point.trophyChange} · outcome ${point.outcome} · league ${point.leagueNumber ?? "n/a"}`,
       );
     }
   } else {
-    lines.push("_No trophyChange/startingTrophies fields found in stored battles._");
+    lines.push("_No ranked trophyChange values found in stored battles._");
+  }
+  if (!analytics.trophyProgression.length) {
+    lines.push(
+      "_Absolute trophy progression unavailable: stored battles lack startingTrophies on Ranked matches._",
+    );
   }
   lines.push("");
 
@@ -231,7 +289,11 @@ export async function buildCoachContext(): Promise<{
   } else {
     for (const deck of topN(analytics.byDeck, 15)) {
       lines.push(
-        `- ${deck.cards.join(", ")} — ${deck.games} games · W/L/D ${deck.wins}/${deck.losses}/${deck.draws} · WR ${pct(deck.winRate)} · first ${deck.firstSeen} · last ${deck.lastSeen}`,
+        `- ${deck.cards.join(", ")}` +
+          (deck.towerTroop ? ` || ${deck.towerTroop}` : "") +
+          ` — ${deck.games} games · W/L/D ${deck.wins}/${deck.losses}/${deck.draws} · WR ${pct(deck.winRate)}` +
+          (deck.archetype ? ` · ${deck.archetype}` : "") +
+          ` · first ${deck.firstSeen} · last ${deck.lastSeen}`,
       );
     }
   }
@@ -244,13 +306,26 @@ export async function buildCoachContext(): Promise<{
 
   lines.push("# Matchup / Opponent Patterns");
   lines.push("");
-  lines.push("Performance against recurring opponent decks (exact 8-card sorted match):");
+  lines.push("Performance against opponent archetypes (heuristic):");
+  if (analytics.againstArchetypes.length === 0) {
+    lines.push("_No opponent archetypes inferred._");
+  } else {
+    for (const row of topN(analytics.againstArchetypes, 15)) {
+      lines.push(
+        `- ${row.archetype}: ${row.wins}/${row.games} · W/L/D ${row.wins}/${row.losses}/${row.draws} · WR ${pct(row.winRate)}`,
+      );
+    }
+  }
+  lines.push("");
+  lines.push("Performance against recurring opponent decks (exact deck + tower troop):");
   if (analytics.againstOpponentDecks.length === 0) {
     lines.push("_No opponent decks recorded._");
   } else {
     for (const row of topN(analytics.againstOpponentDecks, 15)) {
       lines.push(
-        `- ${row.cards.join(", ")} — ${row.games} games · W/L/D ${row.wins}/${row.losses}/${row.draws} · WR ${pct(row.winRate)}`,
+        `- ${row.cards.join(", ")}` +
+          (row.towerTroop ? ` || ${row.towerTroop}` : "") +
+          ` — ${row.wins}/${row.games} · W/L/D ${row.wins}/${row.losses}/${row.draws} · WR ${pct(row.winRate)}`,
       );
     }
   }
@@ -258,7 +333,7 @@ export async function buildCoachContext(): Promise<{
   lines.push("Performance against individual opponent cards (card present in opponent deck):");
   for (const row of topN(analytics.againstOpponentCards, 20)) {
     lines.push(
-      `- ${row.card}: ${row.games} games · W/L/D ${row.wins}/${row.losses}/${row.draws} · WR ${pct(row.winRate)}`,
+      `- ${row.card}: ${row.wins}/${row.games} · W/L/D ${row.wins}/${row.losses}/${row.draws} · WR ${pct(row.winRate)}`,
     );
   }
   lines.push("");
@@ -277,7 +352,9 @@ export async function buildCoachContext(): Promise<{
   if (!meta) {
     lines.push("_Meta sample not synced yet. Run `npm run sync:meta`._");
   } else {
+    lines.push(`- ${meta.disclaimer ?? "Local top-player sample only."}`);
     lines.push(`- Leaderboard source used: \`${meta.leaderboardSource}\``);
+    lines.push(`- Leaderboard preference: \`${meta.leaderboardPreference ?? "n/a"}\``);
     lines.push(`- Leaderboard entries stored: ${meta.leaderboard.items.length}`);
     lines.push(`- Sample size requested: ${meta.derived.sampleSizeRequested}`);
     lines.push(`- Profiles fetched: ${meta.derived.sampleSizeFetched}`);
@@ -286,13 +363,17 @@ export async function buildCoachContext(): Promise<{
     lines.push("");
     lines.push("Most common cards among sampled top players:");
     for (const row of topN(meta.derived.commonlyUsedCards, 25)) {
-      lines.push(`- ${row.name}: ${row.count}/${meta.derived.sampleSizeFetched} (${pct(row.usageRate)})`);
+      lines.push(
+        `- ${row.name}: ${row.count}/${meta.derived.sampleSizeFetched} (${pct(row.usageRate)})`,
+      );
     }
     lines.push("");
     lines.push("Most common exact decks among sampled top players:");
     for (const row of topN(meta.derived.commonlyUsedDecks, 15)) {
       lines.push(
-        `- ${row.cards.join(", ")} — ${row.count} players (${pct(row.usageRate)})` +
+        `- ${row.cards.join(", ")}` +
+          (row.towerTroop ? ` || ${row.towerTroop}` : "") +
+          ` — ${row.count} players (${pct(row.usageRate)})` +
           (row.archetypeCandidate ? ` · archetype candidate: ${row.archetypeCandidate}` : ""),
       );
     }
@@ -310,39 +391,81 @@ export async function buildCoachContext(): Promise<{
   }
   lines.push("");
 
+  lines.push("# Dashboard Context Extras");
+  lines.push("");
+  if (!context) {
+    lines.push("_Context extras not synced yet (chests/events/clan). They are collected during full `npm run sync`._");
+  } else {
+    lines.push(`- Upcoming chests: ${context.upcomingChests.items.length} listed`);
+    lines.push(`- Events fetched: ${context.events.items.length}`);
+    lines.push(`- Clan tag: ${context.clan.tag ?? "none"}`);
+    lines.push(`- Side-mode leaderboards listed: ${context.leaderboards.items.length}`);
+  }
+  lines.push("");
+
   lines.push("# Data Coverage");
   lines.push("");
   lines.push(`- Player profile last updated: ${player.updatedAt}`);
   lines.push(`- Battle store last updated: ${battles.updatedAt}`);
   lines.push(`- Cards catalog last updated: ${cards?.updatedAt ?? "not synced"}`);
   lines.push(`- Meta sample last updated: ${meta?.updatedAt ?? "not synced"}`);
+  lines.push(`- Context extras last updated: ${context?.updatedAt ?? "not synced"}`);
   lines.push(`- Stored battle count: ${analytics.totalRecordedGames}`);
   lines.push(`- Stored battle period: ${analytics.coverage.period}`);
-  lines.push(
-    "- Official API limitation: `/players/{tag}/battlelog` returns only recent battles and is not a full history API. This collector appends new battles over time and never deletes old ones.",
-  );
-  lines.push(
-    "- Meta statistics are computed only from the sampled top-ranked player profiles fetched in the last meta sync; they are not a complete global meta.",
-  );
-  lines.push(
-    "- Outcome detection uses boatBattleWon, then trophyChange, then crowns comparison; otherwise outcome is unknown.",
-  );
+  for (const limitation of analytics.dataLimitations) {
+    lines.push(`- Limitation: ${limitation}`);
+  }
   lines.push("");
 
   lines.push("# Last Updated");
   lines.push("");
   lines.push(`- Context generated at: ${now}`);
   lines.push(`- Analytics JSON: \`${DATA_FILES.analytics}\``);
-  lines.push(`- Raw player: \`${DATA_FILES.player}\``);
-  lines.push(`- Raw/merged battles: \`${DATA_FILES.battles}\``);
-  lines.push(`- Raw cards: \`${DATA_FILES.cards}\``);
-  lines.push(`- Raw+derived meta: \`${DATA_FILES.meta}\``);
+  lines.push(`- Player: \`${DATA_FILES.player}\``);
+  lines.push(`- Battles: \`${DATA_FILES.battles}\``);
+  lines.push(`- Cards: \`${DATA_FILES.cards}\``);
+  lines.push(`- Meta: \`${DATA_FILES.meta}\``);
+  lines.push(`- Context: \`${DATA_FILES.context}\``);
   lines.push("");
 
   const markdown = `${lines.join("\n")}\n`;
   await writeTextFile(DATA_FILES.coachContext, markdown);
+
+  const limitationsDoc = [
+    "# Clash Royale API — Data Limitations",
+    "",
+    "Generated for the local dashboard. Do not invent metrics the API cannot provide.",
+    "",
+    ...analytics.dataLimitations.map((line) => `- ${line}`),
+    "",
+    "## Endpoints used",
+    "",
+    "- `GET /players/{tag}` — profile, deck, collection, Ranked season results",
+    "- `GET /players/{tag}/battlelog` — recent battles only (~30–40)",
+    "- `GET /players/{tag}/upcomingchests` — notable upcoming chests",
+    "- `GET /cards` — global card catalog + tower troops",
+    "- `GET /events` — current events",
+    "- `GET /clans/{tag}` + `/currentriverrace` — clan / river race context when available",
+    "- `GET /leaderboards` — side-mode leaderboard catalog",
+    "- `GET /locations/global/pathoflegend/players` — Ranked meta sampling (preferred)",
+    "- `GET /locations/global/rankings/players` — Trophy Road fallback",
+    "",
+    "## Intentionally not used / unavailable",
+    "",
+    "- Card levels are stored in raw payloads but ignored in dashboard analytics.",
+    "- `/challenges` is currently undocumented / notFound.",
+    "- Season trophy rankings (`/seasons/{id}/rankings/players`) appear broken.",
+    "- Full lifetime battle history is not available from the official API.",
+    "- Absolute Ranked rating time-series cannot be reconstructed reliably from battlelog alone.",
+    "",
+    `Last generated: ${now}`,
+    "",
+  ].join("\n");
+  await writeTextFile(DATA_FILES.limitations, limitationsDoc);
+
   console.log(`Wrote coaching context → ${DATA_FILES.coachContext}`);
   console.log(`Wrote analytics JSON → ${DATA_FILES.analytics}`);
+  console.log(`Wrote API limitations → ${DATA_FILES.limitations}`);
 
   return { analytics, markdownPath: DATA_FILES.coachContext };
 }

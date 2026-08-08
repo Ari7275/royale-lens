@@ -16,6 +16,10 @@ const envSchema = z.object({
     .transform((url) => url.replace(/\/+$/, "")),
   META_PLAYER_SAMPLE_SIZE: z.coerce.number().int().positive().default(100),
   META_CONCURRENCY: z.coerce.number().int().positive().default(5),
+  /** Prefer Ranked/PoL for competitive meta sampling. */
+  META_LEADERBOARD_SOURCE: z
+    .enum(["pathOfLegend", "trophy", "auto"])
+    .default("pathOfLegend"),
 });
 
 export type AppConfig = z.infer<typeof envSchema>;

@@ -3,6 +3,7 @@ import { loadConfig } from "./config.js";
 import { buildCoachContext } from "./context/coach-context.js";
 import { syncBattles } from "./sync/battles.js";
 import { syncCards } from "./sync/cards.js";
+import { syncContext } from "./sync/context.js";
 import { syncMeta } from "./sync/meta.js";
 import { syncPlayer } from "./sync/player.js";
 
@@ -19,6 +20,7 @@ async function main(): Promise<void> {
       await syncPlayer(client, config);
       await syncBattles(client, config);
       await syncCards(client);
+      await syncContext(client, config);
       await syncMeta(client, config);
       await buildCoachContext();
       break;
@@ -27,6 +29,12 @@ async function main(): Promise<void> {
       break;
     case "sync:battles":
       await syncBattles(client, config);
+      break;
+    case "sync:cards":
+      await syncCards(client);
+      break;
+    case "sync:context":
+      await syncContext(client, config);
       break;
     case "sync:meta":
       await syncMeta(client, config);
@@ -37,7 +45,7 @@ async function main(): Promise<void> {
     default:
       console.error(`Unknown command: ${command}`);
       console.error(
-        "Available: sync | sync:player | sync:battles | sync:meta | build:context",
+        "Available: sync | sync:player | sync:battles | sync:cards | sync:context | sync:meta | build:context",
       );
       process.exitCode = 1;
       return;

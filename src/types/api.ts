@@ -26,6 +26,18 @@ export const battlePlayerSchema = z
     crowns: z.number().optional(),
     startingTrophies: z.number().optional(),
     trophyChange: z.number().optional(),
+    elixirLeaked: z.number().optional(),
+    globalRank: z.number().nullable().optional(),
+    kingTowerHitPoints: z.number().optional(),
+    princessTowersHitPoints: z.array(z.number()).nullable().optional(),
+    clan: z
+      .object({
+        tag: z.string().optional(),
+        name: z.string().optional(),
+        badgeId: z.number().optional(),
+      })
+      .passthrough()
+      .optional(),
     cards: z.array(apiCardRefSchema).optional(),
     supportCards: z.array(apiCardRefSchema).optional(),
   })
@@ -57,6 +69,12 @@ export const battleSchema = z
     team: z.array(battlePlayerSchema).default([]),
     opponent: z.array(battlePlayerSchema).default([]),
     boatBattleWon: z.boolean().optional(),
+    boatBattleSide: z.string().optional(),
+    leagueNumber: z.number().optional(),
+    eventTag: z.string().optional(),
+    tournamentTag: z.string().optional(),
+    isHostedMatch: z.boolean().optional(),
+    modifiers: z.array(z.unknown()).optional(),
   })
   .passthrough();
 
@@ -121,6 +139,13 @@ export const playerSchema = z
       .nullable()
       .optional(),
     leagueStatistics: z.record(z.unknown()).optional(),
+    currentWinLoseStreak: z.number().optional(),
+    collectionLevel: z.number().optional(),
+    legacyTrophyRoadHighScore: z.number().nullable().optional(),
+    role: z.string().optional(),
+    progress: z.record(z.unknown()).optional(),
+    challengeMaxWins: z.number().optional(),
+    totalDonations: z.number().optional(),
   })
   .passthrough();
 
