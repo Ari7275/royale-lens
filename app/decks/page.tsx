@@ -2,7 +2,7 @@ import { DeckList } from "@/components/decks/deck-list";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SectionHeader } from "@/components/ui/section-header";
 import { cardLookupFromCatalog, loadAnalytics, loadCards, loadPlayer } from "@/lib/data/load";
-import { PerformanceTally, PersonalAnalytics, PersonalAnalyticsByDeck } from "@/lib/types/dashboard";
+import type { PersonalAnalyticsByDeck } from "@/lib/types/dashboard";
 
 export const dynamic = "force-dynamic";
 

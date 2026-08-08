@@ -1,4 +1,12 @@
 import { buildPersonalAnalytics } from "../analytics/personal.js";
+import { closeDb } from "../db/client.js";
+import { saveAnalyticsSnapshot } from "../db/repos/analytics.js";
+import { loadBattlesFile } from "../db/repos/battles.js";
+import { loadCardsFile } from "../db/repos/cards.js";
+import { loadLatestContextFile } from "../db/repos/context.js";
+import { loadLatestMetaFile } from "../db/repos/meta.js";
+import { getPrimaryPlayer, loadPlayerFile } from "../db/repos/players.js";
+import { finishSyncRun, startSyncRun } from "../db/repos/sync-runs.js";
 import type {
   BattlesFile,
   CardsFile,
@@ -10,7 +18,7 @@ import type {
 import type { ApiCardRef } from "../types/api.js";
 import { normalizeBattle } from "../utils/battle-normalize.js";
 import { averageElixir, cardLabel, inferArchetype, normalizeDeckCards } from "../utils/deck.js";
-import { readJsonFile, writeJsonFile, writeTextFile } from "../utils/json-store.js";
+import { writeTextFile } from "../utils/json-store.js";
 import { DATA_FILES } from "../utils/paths.js";
 import { buildPlayerSummary } from "../utils/player-summary.js";
 import { formatRankedProgress } from "../utils/ranked.js";
@@ -66,35 +74,125 @@ function ensurePlayerSummary(player: PlayerFile): PlayerFile {
   };
 }
 
-export async function buildCoachContext(): Promise<{
+export async function buildCoachContext(options?: {
+  syncRunId?: string;
+  closeConnection?: boolean;
+}): Promise<{
   analytics: PersonalAnalytics;
   markdownPath: string;
 }> {
-  const playerRaw = await readJsonFile<PlayerFile>(DATA_FILES.player);
-  const battlesRaw = await readJsonFile<BattlesFile>(DATA_FILES.battles);
-  const cards = await readJsonFile<CardsFile>(DATA_FILES.cards);
-  const meta = await readJsonFile<MetaFile>(DATA_FILES.meta);
-  const context = await readJsonFile<ContextFile>(DATA_FILES.context);
+  const syncRunId = options?.syncRunId ?? (await startSyncRun("build_context"));
+  const ownsRun = !options?.syncRunId;
 
-  if (!playerRaw) {
-    throw new Error("Missing data/player.json — run npm run sync:player (or npm run sync) first");
+  try {
+    const primary = await getPrimaryPlayer();
+    if (!primary) {
+      throw new Error("No player in PostgreSQL — run npm run sync:player (or npm run sync) first");
+    }
+
+    const playerRaw = await loadPlayerFile(primary.tag);
+    const battlesRaw = await loadBattlesFile(primary.id, primary.tag);
+    const cards = await loadCardsFile();
+    const meta = await loadLatestMetaFile();
+    const context = await loadLatestContextFile(primary.id, primary.tag);
+
+    if (!playerRaw) {
+      throw new Error("Missing player in PostgreSQL — run npm run sync:player first");
+    }
+    if (!battlesRaw.battles.length) {
+      throw new Error("No battles in PostgreSQL — run npm run sync:battles (or npm run sync) first");
+    }
+
+    const player = ensurePlayerSummary(playerRaw);
+    const battles = ensureBattlesNormalized(battlesRaw);
+
+    const analytics = buildPersonalAnalytics(battles, {
+      apiCurrentWinLoseStreak: player.summary.currentWinLoseStreak,
+    });
+    await saveAnalyticsSnapshot(primary.id, analytics);
+
+    const markdown = renderCoachMarkdown({
+      player,
+      battles,
+      cards,
+      meta,
+      context,
+      analytics,
+    });
+    await writeTextFile(DATA_FILES.coachContext, markdown);
+
+    const now = new Date().toISOString();
+    const limitationsDoc = [
+      "# Clash Royale API — Data Limitations",
+      "",
+      "Generated for the local dashboard. Do not invent metrics the API cannot provide.",
+      "",
+      ...analytics.dataLimitations.map((line) => `- ${line}`),
+      "",
+      "## Endpoints used",
+      "",
+      "- `GET /players/{tag}` — profile, deck, collection, Ranked season results",
+      "- `GET /players/{tag}/battlelog` — recent battles only (~30–40)",
+      "- `GET /players/{tag}/upcomingchests` — notable upcoming chests",
+      "- `GET /cards` — global card catalog + tower troops",
+      "- `GET /events` — current events",
+      "- `GET /clans/{tag}` + `/currentriverrace` — clan / river race context when available",
+      "- `GET /leaderboards` — side-mode leaderboard catalog",
+      "- `GET /locations/global/pathoflegend/players` — Ranked meta sampling (preferred)",
+      "- `GET /locations/global/rankings/players` — Trophy Road fallback",
+      "",
+      "## Intentionally not used / unavailable",
+      "",
+      "- Card levels are stored in raw payloads but ignored in dashboard analytics.",
+      "- `/challenges` is currently undocumented / notFound.",
+      "- Season trophy rankings (`/seasons/{id}/rankings/players`) appear broken.",
+      "- Full lifetime battle history is not available from the official API.",
+      "- Absolute Ranked rating time-series cannot be reconstructed reliably from battlelog alone.",
+      "",
+      `Last generated: ${now}`,
+      "",
+    ].join("\n");
+    await writeTextFile(DATA_FILES.limitations, limitationsDoc);
+
+    console.log(`Wrote coaching context → ${DATA_FILES.coachContext}`);
+    console.log(`Wrote analytics snapshot → PostgreSQL`);
+    console.log(`Wrote API limitations → ${DATA_FILES.limitations}`);
+
+    if (ownsRun) {
+      await finishSyncRun(syncRunId, {
+        status: "success",
+        stats: {
+          battleCount: battles.battleCount,
+          analyticsUpdatedAt: analytics.updatedAt,
+        },
+      });
+    }
+
+    return { analytics, markdownPath: DATA_FILES.coachContext };
+  } catch (error) {
+    if (ownsRun) {
+      await finishSyncRun(syncRunId, {
+        status: "error",
+        errorMessage: error instanceof Error ? error.message : String(error),
+      });
+    }
+    throw error;
+  } finally {
+    if (options?.closeConnection) {
+      await closeDb();
+    }
   }
-  if (!battlesRaw) {
-    throw new Error("Missing data/battles.json — run npm run sync:battles (or npm run sync) first");
-  }
+}
 
-  const player = ensurePlayerSummary(playerRaw);
-  const battles = ensureBattlesNormalized(battlesRaw);
-
-  // Persist upgraded shapes when regenerating from local data only.
-  await writeJsonFile(DATA_FILES.player, player);
-  await writeJsonFile(DATA_FILES.battles, battles);
-
-  const analytics = buildPersonalAnalytics(battles, {
-    apiCurrentWinLoseStreak: player.summary.currentWinLoseStreak,
-  });
-  await writeJsonFile(DATA_FILES.analytics, analytics);
-
+function renderCoachMarkdown(input: {
+  player: PlayerFile;
+  battles: BattlesFile;
+  cards: CardsFile | null;
+  meta: MetaFile | null;
+  context: ContextFile | null;
+  analytics: PersonalAnalytics;
+}): string {
+  const { player, battles, cards, meta, context, analytics } = input;
   const raw = player.raw;
   const summary = player.summary;
   const currentDeckCards = normalizeDeckCards(raw.currentDeck);
@@ -165,7 +263,7 @@ export async function buildCoachContext(): Promise<{
   lines.push("");
   lines.push(`- Cards in player collection snapshot: ${collectionCount}`);
   lines.push(`- Support cards in player snapshot: ${supportCount}`);
-  lines.push(`- Global catalog cards available in data/cards.json: ${catalogCount || "not synced"}`);
+  lines.push(`- Global catalog cards available in PostgreSQL: ${catalogCount || "not synced"}`);
   lines.push("");
   if (raw.cards?.length) {
     lines.push("Owned cards (alphabetical; levels intentionally ignored):");
@@ -394,7 +492,9 @@ export async function buildCoachContext(): Promise<{
   lines.push("# Dashboard Context Extras");
   lines.push("");
   if (!context) {
-    lines.push("_Context extras not synced yet (chests/events/clan). They are collected during full `npm run sync`._");
+    lines.push(
+      "_Context extras not synced yet (chests/events/clan). They are collected during full `npm run sync`._",
+    );
   } else {
     lines.push(`- Upcoming chests: ${context.upcomingChests.items.length} listed`);
     lines.push(`- Events fetched: ${context.events.items.length}`);
@@ -420,52 +520,9 @@ export async function buildCoachContext(): Promise<{
   lines.push("# Last Updated");
   lines.push("");
   lines.push(`- Context generated at: ${now}`);
-  lines.push(`- Analytics JSON: \`${DATA_FILES.analytics}\``);
-  lines.push(`- Player: \`${DATA_FILES.player}\``);
-  lines.push(`- Battles: \`${DATA_FILES.battles}\``);
-  lines.push(`- Cards: \`${DATA_FILES.cards}\``);
-  lines.push(`- Meta: \`${DATA_FILES.meta}\``);
-  lines.push(`- Context: \`${DATA_FILES.context}\``);
+  lines.push(`- Source of truth: PostgreSQL`);
+  lines.push(`- Coach markdown artifact: \`${DATA_FILES.coachContext}\``);
   lines.push("");
 
-  const markdown = `${lines.join("\n")}\n`;
-  await writeTextFile(DATA_FILES.coachContext, markdown);
-
-  const limitationsDoc = [
-    "# Clash Royale API — Data Limitations",
-    "",
-    "Generated for the local dashboard. Do not invent metrics the API cannot provide.",
-    "",
-    ...analytics.dataLimitations.map((line) => `- ${line}`),
-    "",
-    "## Endpoints used",
-    "",
-    "- `GET /players/{tag}` — profile, deck, collection, Ranked season results",
-    "- `GET /players/{tag}/battlelog` — recent battles only (~30–40)",
-    "- `GET /players/{tag}/upcomingchests` — notable upcoming chests",
-    "- `GET /cards` — global card catalog + tower troops",
-    "- `GET /events` — current events",
-    "- `GET /clans/{tag}` + `/currentriverrace` — clan / river race context when available",
-    "- `GET /leaderboards` — side-mode leaderboard catalog",
-    "- `GET /locations/global/pathoflegend/players` — Ranked meta sampling (preferred)",
-    "- `GET /locations/global/rankings/players` — Trophy Road fallback",
-    "",
-    "## Intentionally not used / unavailable",
-    "",
-    "- Card levels are stored in raw payloads but ignored in dashboard analytics.",
-    "- `/challenges` is currently undocumented / notFound.",
-    "- Season trophy rankings (`/seasons/{id}/rankings/players`) appear broken.",
-    "- Full lifetime battle history is not available from the official API.",
-    "- Absolute Ranked rating time-series cannot be reconstructed reliably from battlelog alone.",
-    "",
-    `Last generated: ${now}`,
-    "",
-  ].join("\n");
-  await writeTextFile(DATA_FILES.limitations, limitationsDoc);
-
-  console.log(`Wrote coaching context → ${DATA_FILES.coachContext}`);
-  console.log(`Wrote analytics JSON → ${DATA_FILES.analytics}`);
-  console.log(`Wrote API limitations → ${DATA_FILES.limitations}`);
-
-  return { analytics, markdownPath: DATA_FILES.coachContext };
+  return `${lines.join("\n")}\n`;
 }

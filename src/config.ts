@@ -14,6 +14,7 @@ const envSchema = z.object({
     .url()
     .default("https://api.clashroyale.com/v1")
     .transform((url) => url.replace(/\/+$/, "")),
+  DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
   META_PLAYER_SAMPLE_SIZE: z.coerce.number().int().positive().default(100),
   META_CONCURRENCY: z.coerce.number().int().positive().default(5),
   /** Prefer Ranked/PoL for competitive meta sampling. */

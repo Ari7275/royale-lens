@@ -5,6 +5,11 @@ const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "
 
 export const DATA_DIR = path.join(projectRoot, "data");
 
+/**
+ * Filesystem artifacts.
+ * JSON paths remain for one-time `db:migrate-data` import only.
+ * Runtime source of truth is PostgreSQL; only markdown outputs are written regularly.
+ */
 export const DATA_FILES = {
   player: path.join(DATA_DIR, "player.json"),
   battles: path.join(DATA_DIR, "battles.json"),

@@ -15,7 +15,7 @@ export default async function SystemPage() {
       <div className="space-y-6">
         <EmptyState
           title="Nothing synced yet"
-          description="Run a sync from here or the terminal to populate local JSON files."
+          description="Run a sync from here or the terminal to populate PostgreSQL."
         />
         <SyncPanel />
       </div>

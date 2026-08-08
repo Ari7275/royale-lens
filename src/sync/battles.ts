@@ -1,19 +1,22 @@
 import type { ClashRoyaleClient } from "../api/client.js";
 import { fetchBattleLog } from "../api/endpoints.js";
 import type { AppConfig } from "../config.js";
+import type { Player } from "../types/api.js";
+import { loadBattlesFile, upsertBattles } from "../db/repos/battles.js";
+import { getPlayerByTag, upsertPlayer } from "../db/repos/players.js";
+import { finishSyncRun, startSyncRun } from "../db/repos/sync-runs.js";
 import type { BattlesFile, StoredBattle } from "../types/storage.js";
 import { createBattleId } from "../utils/battle-id.js";
 import { normalizeBattle } from "../utils/battle-normalize.js";
 import { parseApiDate, toIso } from "../utils/dates.js";
-import { readJsonFile, writeJsonFile } from "../utils/json-store.js";
-import { DATA_FILES } from "../utils/paths.js";
+import { buildPlayerSummary } from "../utils/player-summary.js";
 
 function toStoredBattle(
   battle: Parameters<typeof normalizeBattle>[0],
   firstSeenAt: string,
 ): StoredBattle {
   const battleTimeIso = toIso(parseApiDate(battle.battleTime));
-  const id = createBattleId(battle);
+  const id = createBattleId(battle); // deterministic stable dedupe key
   return {
     id,
     battleTime: battle.battleTime,
@@ -40,56 +43,59 @@ export function rehydrateBattles(file: BattlesFile): BattlesFile {
   };
 }
 
+async function ensurePlayerId(config: AppConfig): Promise<string> {
+  const existing = await getPlayerByTag(config.CR_PLAYER_TAG);
+  if (existing) return existing.id;
+
+  const stubRaw = { tag: config.CR_PLAYER_TAG } as Player;
+  const { playerId } = await upsertPlayer(
+    {
+      updatedAt: new Date().toISOString(),
+      playerTag: config.CR_PLAYER_TAG,
+      raw: stubRaw,
+      summary: buildPlayerSummary(stubRaw),
+    },
+    { markPrimary: true },
+  );
+  return playerId;
+}
+
 export async function syncBattles(
   client: ClashRoyaleClient,
   config: AppConfig,
+  options?: { syncRunId?: string },
 ): Promise<BattlesFile> {
-  console.log(`Fetching battle log for ${config.CR_PLAYER_TAG}...`);
-  const remote = await fetchBattleLog(client, config.CR_PLAYER_TAG);
-  const existing = await readJsonFile<BattlesFile>(DATA_FILES.battles);
-  const byId = new Map<string, StoredBattle>();
+  const syncRunId = options?.syncRunId ?? (await startSyncRun("battles", config.CR_PLAYER_TAG));
+  const ownsRun = !options?.syncRunId;
 
-  if (existing?.battles?.length) {
-    for (const battle of rehydrateBattles(existing).battles) {
-      byId.set(battle.id, battle);
-    }
-  }
+  try {
+    console.log(`Fetching battle log for ${config.CR_PLAYER_TAG}...`);
+    const remote = await fetchBattleLog(client, config.CR_PLAYER_TAG);
+    const playerId = await ensurePlayerId(config);
 
-  const now = new Date().toISOString();
-  let added = 0;
-  for (const battle of remote) {
-    const id = createBattleId(battle);
-    if (byId.has(id)) {
-      // Refresh normalized view from latest raw shape if already stored.
-      const prev = byId.get(id)!;
-      byId.set(id, {
-        ...prev,
-        raw: battle,
-        normalized: normalizeBattle(battle, {
-          id: prev.id,
-          battleTimeIso: prev.battleTimeIso,
-        }),
+    const now = new Date().toISOString();
+    const incoming: StoredBattle[] = remote.map((battle) => toStoredBattle(battle, now));
+
+    const { added, refreshed, total } = await upsertBattles(playerId, incoming);
+    const file = await loadBattlesFile(playerId, config.CR_PLAYER_TAG);
+
+    console.log(
+      `Saved battles (added ${added}, refreshed ${refreshed}, total ${total}) → PostgreSQL`,
+    );
+    if (ownsRun) {
+      await finishSyncRun(syncRunId, {
+        status: "success",
+        stats: { added, refreshed, total },
       });
-      continue;
     }
-    byId.set(id, toStoredBattle(battle, now));
-    added += 1;
+    return file;
+  } catch (error) {
+    if (ownsRun) {
+      await finishSyncRun(syncRunId, {
+        status: "error",
+        errorMessage: error instanceof Error ? error.message : String(error),
+      });
+    }
+    throw error;
   }
-
-  const battles = [...byId.values()].sort((a, b) =>
-    a.battleTimeIso < b.battleTimeIso ? 1 : a.battleTimeIso > b.battleTimeIso ? -1 : 0,
-  );
-
-  const file: BattlesFile = {
-    playerTag: config.CR_PLAYER_TAG,
-    updatedAt: now,
-    battleCount: battles.length,
-    battles,
-  };
-
-  await writeJsonFile(DATA_FILES.battles, file);
-  console.log(
-    `Saved battles (added ${added}, total ${battles.length}) → ${DATA_FILES.battles}`,
-  );
-  return file;
 }
