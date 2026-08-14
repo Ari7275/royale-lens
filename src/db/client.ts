@@ -17,10 +17,33 @@ function requireDatabaseUrl(): string {
   return url;
 }
 
+function isLocalUrl(url: string): boolean {
+  return /localhost|127\.0\.0\.1/i.test(url);
+}
+
+function isPooledUrl(url: string): boolean {
+  return /-pooler\./i.test(url) || /[?&]pgbouncer=true/i.test(url);
+}
+
+function createSqlClient(url: string): ReturnType<typeof postgres> {
+  const isLocal = isLocalUrl(url);
+  const isPooled = isPooledUrl(url);
+  const isServerless = process.env.VERCEL === "1";
+
+  return postgres(url, {
+    max: isServerless || isPooled ? 1 : 10,
+    idle_timeout: 20,
+    max_lifetime: 60 * 30,
+    connect_timeout: 10,
+    ssl: isLocal ? false : "require",
+    prepare: !isPooled,
+  });
+}
+
 export function getDb(): Db {
   if (dbInstance) return dbInstance;
   const url = requireDatabaseUrl();
-  sqlClient = postgres(url, { max: 10 });
+  sqlClient = createSqlClient(url);
   dbInstance = drizzle(sqlClient, { schema });
   return dbInstance;
 }

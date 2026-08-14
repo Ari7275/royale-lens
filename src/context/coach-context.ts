@@ -74,11 +74,26 @@ function ensurePlayerSummary(player: PlayerFile): PlayerFile {
   };
 }
 
+async function tryWriteTextFile(filePath: string, value: string): Promise<boolean> {
+  try {
+    await writeTextFile(filePath, value);
+    return true;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "EROFS" || code === "EACCES" || code === "ENOENT" || process.env.VERCEL === "1") {
+      console.warn(`Skipped writing ${filePath}: ${error instanceof Error ? error.message : String(error)}`);
+      return false;
+    }
+    throw error;
+  }
+}
+
 export async function buildCoachContext(options?: {
   syncRunId?: string;
   closeConnection?: boolean;
 }): Promise<{
   analytics: PersonalAnalytics;
+  markdown: string;
   markdownPath: string;
 }> {
   const syncRunId = options?.syncRunId ?? (await startSyncRun("build_context"));
@@ -119,7 +134,7 @@ export async function buildCoachContext(options?: {
       context,
       analytics,
     });
-    await writeTextFile(DATA_FILES.coachContext, markdown);
+    await tryWriteTextFile(DATA_FILES.coachContext, markdown);
 
     const now = new Date().toISOString();
     const limitationsDoc = [
@@ -152,11 +167,11 @@ export async function buildCoachContext(options?: {
       `Last generated: ${now}`,
       "",
     ].join("\n");
-    await writeTextFile(DATA_FILES.limitations, limitationsDoc);
+    await tryWriteTextFile(DATA_FILES.limitations, limitationsDoc);
 
-    console.log(`Wrote coaching context → ${DATA_FILES.coachContext}`);
+    console.log(`Coaching context ready (${DATA_FILES.coachContext})`);
     console.log(`Wrote analytics snapshot → PostgreSQL`);
-    console.log(`Wrote API limitations → ${DATA_FILES.limitations}`);
+    console.log(`API limitations ready (${DATA_FILES.limitations})`);
 
     if (ownsRun) {
       await finishSyncRun(syncRunId, {
@@ -168,7 +183,7 @@ export async function buildCoachContext(options?: {
       });
     }
 
-    return { analytics, markdownPath: DATA_FILES.coachContext };
+    return { analytics, markdown, markdownPath: DATA_FILES.coachContext };
   } catch (error) {
     if (ownsRun) {
       await finishSyncRun(syncRunId, {

@@ -1,9 +1,7 @@
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
-const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-
-export const DATA_DIR = path.join(projectRoot, "data");
+/** Project root — Next API routes and CLI both run with cwd at the repo root. */
+export const DATA_DIR = path.join(process.cwd(), "data");
 
 /**
  * Filesystem artifacts.

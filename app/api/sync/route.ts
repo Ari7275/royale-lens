@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
-import { getSyncState, runCollectorSync } from "@/lib/sync/runner";
+import {
+  getSyncState,
+  isCollectorSyncAvailable,
+  runCollectorSync,
+  SYNC_DISABLED_REASON,
+} from "@/lib/sync/runner";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -7,10 +12,28 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 export async function GET() {
+  if (!isCollectorSyncAvailable()) {
+    return NextResponse.json({
+      status: "disabled",
+      reason: SYNC_DISABLED_REASON,
+      lastResult: null,
+    });
+  }
   return NextResponse.json(getSyncState());
 }
 
 export async function POST() {
+  if (!isCollectorSyncAvailable()) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: SYNC_DISABLED_REASON,
+        state: { status: "disabled", reason: SYNC_DISABLED_REASON, lastResult: null },
+      },
+      { status: 403 },
+    );
+  }
+
   const current = getSyncState();
   if (current.status === "running") {
     return NextResponse.json(

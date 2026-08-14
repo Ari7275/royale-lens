@@ -1,3 +1,4 @@
+import { CoachContextPanel } from "@/components/system/coach-context-panel";
 import { SyncPanel } from "@/components/system/sync-panel";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Metric } from "@/components/ui/metric";
@@ -18,11 +19,12 @@ export default async function SystemPage() {
     <div className="space-y-6">
       <PageHeader
         title="System"
-        description="Diagnostics for your local Postgres-backed dataset. Sync only when you choose."
+        description="Diagnostics for your Postgres-backed dataset. Sync from this machine; the Vercel dashboard only reads the database."
         actions={<ThemeToggle />}
       />
 
       <SyncPanel />
+      <CoachContextPanel />
 
       {!hasData ? (
         <EmptyState

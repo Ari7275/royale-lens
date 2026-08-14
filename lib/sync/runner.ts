@@ -26,6 +26,13 @@ function trimLog(value: string): string {
   return `…(truncated)\n${value.slice(-MAX_LOG_CHARS)}`;
 }
 
+export const SYNC_DISABLED_REASON =
+  "Collector sync cannot run on Vercel. Clash Royale API keys are IP-locked to your machine. Point local DATABASE_URL at Neon and run npm run sync.";
+
+export function isCollectorSyncAvailable(): boolean {
+  return process.env.VERCEL !== "1";
+}
+
 export function getSyncState(): SyncState {
   return state;
 }

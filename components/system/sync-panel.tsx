@@ -17,7 +17,8 @@ type SyncResult = {
 
 type SyncState =
   | { status: "idle"; lastResult: SyncResult | null }
-  | { status: "running"; startedAt: string };
+  | { status: "running"; startedAt: string }
+  | { status: "disabled"; reason: string; lastResult: null };
 
 export function SyncPanel({
   compact = false,
@@ -82,10 +83,12 @@ export function SyncPanel({
     }
   }
 
+  const disabled = state.status === "disabled";
   const running = state.status === "running" || busy;
   const last = state.status === "idle" ? state.lastResult : null;
 
   if (compact) {
+    if (disabled) return null;
     return (
       <button
         type="button"
@@ -98,6 +101,17 @@ export function SyncPanel({
       >
         {running ? "Syncing…" : "Sync"}
       </button>
+    );
+  }
+
+  if (disabled) {
+    return (
+      <div className={cn("surface p-5", className)}>
+        <div className="text-[11px] font-medium tracking-[0.14em] text-[var(--text-faint)] uppercase">
+          Manual sync
+        </div>
+        <p className="mt-1 text-sm text-[var(--text-muted)]">{state.reason}</p>
+      </div>
     );
   }
 
